@@ -1,11 +1,158 @@
 // Command tinvoice is a small, self-hosted invoicing app.
+//
+// Usage:
+//
+//	tinvoice [serve]      run the web server (the default)
+//	tinvoice healthcheck  probe the running server; exit 0 if healthy
+//	tinvoice version      print the version
 package main
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/trevorwinser/tinvoice/internal/config"
+	"github.com/trevorwinser/tinvoice/internal/store"
+	"github.com/trevorwinser/tinvoice/internal/web"
+)
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
-	fmt.Println("tinvoice", version)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+// run executes one subcommand. ctx is cancelled on SIGINT/SIGTERM.
+func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	cmd := "serve"
+	if len(args) > 0 {
+		cmd = args[0]
+	}
+	switch cmd {
+	case "serve":
+		return serve(ctx, getenv, stdout, stderr)
+	case "healthcheck":
+		return healthcheck(getenv, stderr)
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "tinvoice", version)
+		return 0
+	case "help", "--help", "-h":
+		fmt.Fprint(stdout, usage)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "tinvoice: unknown command %q\n\n%s", cmd, usage)
+		return 2
+	}
+}
+
+const usage = `Usage:
+  tinvoice [serve]      run the web server (the default)
+  tinvoice healthcheck  probe the running server; exit 0 if healthy
+  tinvoice version      print the version
+
+Configuration comes from environment variables; see docs/design.md §9.
+`
+
+func serve(ctx context.Context, getenv func(string) string, stdout, stderr io.Writer) int {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "tinvoice: invalid configuration:\n%v\n", err)
+		return 1
+	}
+	log := slog.New(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	log.Info("starting tinvoice",
+		"version", version, "addr", cfg.Addr, "data_dir", cfg.DataDir, "tz", cfg.Location.String())
+
+	if err := cfg.PrepareDataDir(); err != nil {
+		log.Error("data directory not usable", "err", err)
+		return 1
+	}
+	db, err := store.Open(ctx, cfg.DBPath())
+	if err != nil {
+		log.Error("open database", "err", err)
+		return 1
+	}
+	defer db.Close()
+
+	n, err := store.Migrate(ctx, db.W, store.Migrations, store.MigrateOptions{
+		BackupDir: cfg.BackupsDir(), AppVersion: version, Logger: log,
+	})
+	if err != nil {
+		log.Error("database migration failed; not starting", "err", err)
+		return 1
+	}
+	log.Info("database ready", "path", cfg.DBPath(), "migrations_applied", n)
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           web.New(web.Deps{DB: db, Logger: log, Version: version}),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	log.Info("listening", "addr", cfg.Addr)
+
+	select {
+	case err := <-errc:
+		log.Error("server stopped", "err", err)
+		return 1
+	case <-ctx.Done():
+	}
+
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Error("graceful shutdown failed", "err", err)
+		return 1
+	}
+	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("server error", "err", err)
+		return 1
+	}
+	log.Info("stopped")
+	return 0
+}
+
+// healthcheck is the container HEALTHCHECK: the distroless image has no curl.
+func healthcheck(getenv func(string) string, stderr io.Writer) int {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "healthcheck: %v\n", err)
+		return 1
+	}
+	url, err := cfg.HealthcheckURL()
+	if err != nil {
+		fmt.Fprintf(stderr, "healthcheck: %v\n", err)
+		return 1
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		fmt.Fprintf(stderr, "healthcheck: %v\n", err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintf(stderr, "healthcheck: %s returned %s\n", url, resp.Status)
+		return 1
+	}
+	return 0
 }
