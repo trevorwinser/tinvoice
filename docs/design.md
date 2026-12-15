@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.1 — awaiting review |
+| **Status** | v0.2 — design questions resolved |
 | **Date** | 2026-12-15 |
 | **Implements** | `docs/prd.md` v0.3 |
 | **Next step** | Implementation plan (`docs/plan.md`) once this design is approved |
@@ -72,10 +72,13 @@ tinvoice/
 │  └─ web/                       # router, middleware, handlers, view models
 │      ├─ templates/*.html
 │      └─ static/{app.css,app.js}
+├─ .github/workflows/{ci.yml,edge.yml,release.yml}
 ├─ deploy/
 │  ├─ Dockerfile
 │  └─ truenas-compose.yaml
 ├─ docs/{prd.md,design.md,plan.md}
+├─ CHANGELOG.md
+├─ RELEASING.md
 └─ Makefile
 ```
 
@@ -100,11 +103,12 @@ CREATE TABLE settings (
   default_currency      TEXT NOT NULL DEFAULT 'USD',
   default_terms_days    INTEGER NOT NULL DEFAULT 30,
   default_tax_bp        INTEGER NOT NULL DEFAULT 0,   -- basis points: 1300 = 13.00%
+  default_line_kind     TEXT NOT NULL DEFAULT 'rate' CHECK (default_line_kind IN ('fixed','rate')),
+  default_unit          TEXT NOT NULL DEFAULT 'hrs',
   default_notes         TEXT NOT NULL DEFAULT '',
   default_footer        TEXT NOT NULL DEFAULT '',
   email_subject_tmpl    TEXT NOT NULL,
   email_body_tmpl       TEXT NOT NULL,
-  gmail_authuser        TEXT NOT NULL DEFAULT '',     -- which signed-in Google account to use
   bcc_self              INTEGER NOT NULL DEFAULT 1
 );
 
@@ -162,7 +166,12 @@ CREATE TABLE invoices (
   pdf_path         TEXT,                               -- relative to /data/pdfs
   -- lifecycle:
   finalized_at     TEXT,
-  sent_at          TEXT,
+  -- send checklist (§6); one send per invoice in v1:
+  pdf_downloaded_at  TEXT,                             -- step 1 (latest download for sending)
+  compose_opened_at  TEXT,                             -- step 2 (latest Gmail open)
+  sent_to            TEXT,                             -- JSON {to,cc,bcc}, captured at step 2
+  sent_subject       TEXT,                             -- captured at step 2
+  sent_at          TEXT,                               -- step 3, or manual mark sent
   sent_method      TEXT CHECK (sent_method IN ('checklist','manual')),
   voided_at        TEXT,
   void_reason      TEXT NOT NULL DEFAULT '',
@@ -175,8 +184,10 @@ CREATE TABLE invoice_lines (
   invoice_id        INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
   position          INTEGER NOT NULL,
   description       TEXT NOT NULL,
-  quantity_milli    INTEGER NOT NULL,                  -- 1.5 hours = 1500
-  unit_price_minor  INTEGER NOT NULL,
+  kind              TEXT NOT NULL DEFAULT 'rate' CHECK (kind IN ('fixed','rate')),
+  quantity_milli    INTEGER NOT NULL,                  -- thousandths: 1.5 = 1500; always 1000 for 'fixed'
+  unit              TEXT NOT NULL DEFAULT '',          -- 'hrs', 'days', 'items', free text; '' for 'fixed'
+  unit_price_minor  INTEGER NOT NULL,                  -- for 'fixed' lines this is the line amount
   tax_bp            INTEGER NOT NULL DEFAULT 0,
   amount_minor      INTEGER NOT NULL                   -- computed, stored for reporting
 );
@@ -190,16 +201,9 @@ CREATE TABLE payments (
   note          TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL
 );
-
-CREATE TABLE send_events (
-  id          INTEGER PRIMARY KEY,
-  invoice_id  INTEGER NOT NULL REFERENCES invoices(id),
-  step        TEXT NOT NULL CHECK (step IN ('pdf_downloaded','compose_opened','sent_confirmed','marked_sent_manual')),
-  recipients  TEXT NOT NULL DEFAULT '',                -- JSON {to,cc,bcc}
-  subject     TEXT NOT NULL DEFAULT '',
-  at          TEXT NOT NULL
-);
 ```
+
+**Why the send record is columns, not a table:** an invoice is sent once in v1, so steps 1–3 and the recipients and subject are a single set of values per invoice. Reminders for overdue invoices happen in the original Gmail thread, which keeps its own history. If tinvoice ever sends reminders itself (PRD §10 item 1), an events table can be added then as a small, self-contained migration.
 
 **Why freeze values at finalize:** a finalized invoice is a legal record. Copying the totals, the business and client details (`snapshot_json`) and the rendered PDF onto the invoice means that later edits to the client, the business profile, the PDF template or the rounding code can't change what was issued (PRD Goal 4, P4).
 
@@ -209,6 +213,11 @@ CREATE TABLE send_events (
 
 - `money.Minor` is an `int64` count of the currency's minor unit. A small built-in table gives each currency's exponent (USD/CAD/EUR/GBP… = 2, JPY = 0). The set of allowed currencies is a fixed list in code.
 - Quantity is fixed-point with 3 decimals (`quantity_milli`). Tax and percent discounts are in basis points.
+- **Line kinds:**
+  - **`rate`** is quantity × unit price, with a unit label (hours, days, items, …).
+  - **`fixed`** is a flat amount. It's stored as quantity 1 (`1000`) × the amount, with no unit.
+
+  Both kinds go through the same arithmetic below, so a fixed line needs no special case in the math. The difference only shows in the forms and the PDF (§7, §8.3). An invoice can mix both kinds.
 - **Rounding:** round half away from zero, applied only at the steps listed below and nowhere else.
 
 **Calculating totals** (in `invoice.Calculate`, a pure function used for both drafts and finalizing):
@@ -247,7 +256,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today   (shown as a ba
 |---|---|---|
 | Edit / delete | draft | Free to change. A draft can be hard-deleted. |
 | Finalize | draft | In one transaction: assign the number, freeze the totals and snapshot, render the PDF to `/data/pdfs/`, set `finalized_at`. |
-| Mark sent (checklist or manual) | finalized | Set `sent_at` and `sent_method`; record a `send_events` row. Mark sent on a draft finalizes it first. |
+| Mark sent (checklist or manual) | finalized | Set `sent_at` and `sent_method`. Mark sent on a draft finalizes it first. Happens at most once; an invoice that's already sent can't be marked sent again. |
 | Record / delete payment | finalized, sent, partially paid, paid | Payments can be recorded before an invoice is sent (a client paying early is allowed). An overpayment shows a warning, but is allowed. |
 | Void | finalized, sent, partially paid | Set `voided_at` and the reason. Not allowed if any payments exist; delete them first. |
 | Duplicate | any | Create a new draft with the same client and lines, dated today. |
@@ -276,38 +285,41 @@ The invoice page shows a **Send** panel once the invoice is finalized, or while 
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Step 1: Download PDF.** `GET /invoices/{id}/pdf?for=send` serves the frozen PDF as an attachment named `{number}.pdf` and records `pdf_downloaded`. A plain `GET /invoices/{id}/pdf` (PRD E4) serves the same file without recording a step.
+**Step 1: Download PDF.** `GET /invoices/{id}/pdf?for=send` serves the frozen PDF as an attachment named `{number}.pdf` and sets `pdf_downloaded_at`. A plain `GET /invoices/{id}/pdf` (PRD E4) serves the same file without recording a step.
 
 **Step 2: Open Gmail draft.** A `<form method="post" target="_blank">` posts the current to/cc/subject/body to `POST /invoices/{id}/send/compose`. The handler:
 1. checks the recipients' email syntax,
-2. saves the edited subject and body as `compose_opened` (with recipients),
+2. sets `compose_opened_at` and saves the recipients (`sent_to`) and subject (`sent_subject`),
 3. responds with `303 See Other` to:
 
 ```
 https://mail.google.com/mail/?view=cm&fs=1&tf=1
     &to=<comma-separated>&cc=...&bcc=<business_email if bcc_self>
     &su=<subject>&body=<body>
-    [&authuser=<gmail_authuser>]
 ```
 
 Every value is query-escaped with `url.Values`. Using a form post means this step works and gets recorded without JavaScript; `target="_blank"` keeps tinvoice open in the original tab. If the finished URL is longer than about 8,000 characters, the page shows an error asking you to shorten the body (in practice an invoice email is around 500 characters).
 
-**Step 3: Sent.** Ticking the checkbox submits `POST /invoices/{id}/send/confirm`. If step 1 or 2 has no recorded event, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are recorded, the invoice is marked sent with `sent_method='checklist'` and a `sent_confirmed` event.
+**Step 3: Sent.** Ticking the checkbox submits `POST /invoices/{id}/send/confirm`. If `pdf_downloaded_at` or `compose_opened_at` is empty, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are set, the invoice is marked sent with `sent_method='checklist'`.
 
-The checklist ticks come from `send_events` recorded after the latest `finalized_at`. Re-sending a sent invoice (for a reminder) is allowed: the steps are recorded again and the original `sent_at` is kept.
+**Checklist state** is just whether those three columns are set. Steps 1 and 2 can be repeated before step 3, and each repeat overwrites the time (and the recipients and subject). Once the invoice is sent, the send panel becomes a read-only **send record**: the step times, the recipients, the subject and the method. The PDF can still be downloaded (PRD E4) without changing the record. Re-sending isn't supported in v1; follow-ups are replies in the Gmail thread.
 
 **Email templates** use `text/template` with a fixed data struct: `{{.Number}} {{.ClientName}} {{.ContactName}} {{.Total}} {{.Balance}} {{.DueDate}} {{.IssueDate}} {{.BusinessName}}`. Amounts come pre-formatted with the currency symbol, and dates as `YYYY-MM-DD`. A template that won't parse is rejected when settings are saved. A template that fails to run shows an error inline on the send panel.
 
-**`gmail_authuser`:** if you're signed into more than one Google account in the browser, this setting (an email or an index such as `1`) picks which one Gmail uses.
+The compose window opens in the browser's default Google account. Choosing a different account isn't supported in v1.
 
 ## 7. PDF rendering
 
 - `pdf.Render(snapshot InvoiceView, opts) ([]byte, error)` is a pure function of its input. It renders from the same view model the HTML page uses, so the PDF and the page never disagree.
-- Page: Letter or A4 (setting, default Letter). Font: an embedded open-licence TTF (e.g. Inter or Noto Sans) with regular and bold weights, so non-ASCII names render correctly.
+- Page: US Letter (fixed in v1). Font: an embedded open-licence TTF (e.g. Inter or Noto Sans) with regular and bold weights, so non-ASCII names render correctly.
 - Layout, top to bottom:
   1. Logo and business block (left); "INVOICE", number, issue/due dates (right).
   2. Bill-to block.
-  3. Line-item table (Description, Qty, Unit price, Tax %, Amount). Long descriptions wrap, and the table continues onto a second page with its header repeated.
+  3. Line-item table (Description, Qty, Rate, Tax %, Amount).
+     - A `rate` line shows its quantity with the unit (e.g. `7.5 hrs`) and its unit price.
+     - A `fixed` line leaves Qty and Rate blank and shows only the amount.
+     - If every line on the invoice is `fixed`, the Qty and Rate columns are left out entirely, giving a clean fixed-price invoice.
+     - Long descriptions wrap, and the table continues onto a second page with its header repeated.
   4. Totals block: subtotal, discount, a tax line per rate, total, amount paid, balance due.
   5. Notes and terms; payment instructions; footer.
 - **Drafts:** rendered on demand with the number shown as "DRAFT" and a light diagonal "DRAFT" watermark (PRD I5).
@@ -327,7 +339,7 @@ The checklist ticks come from `send_events` recorded after the latest `finalized
 | `GET /clients/{id}`, `POST /clients/{id}`, `POST /clients/{id}/archive` | Client detail with invoices and balance (C2), edit, archive or unarchive. |
 | `GET /invoices` | List with filters: `status`, `client`, `from`, `to`, `q`, `sort` (D2/I8). |
 | `GET /invoices/new?client=`, `POST /invoices` | New draft. |
-| `GET /invoices/{id}` | Detail: lines, totals, payments, send panel, send log. |
+| `GET /invoices/{id}` | Detail: lines, totals, payments, send panel (or the send record once sent). |
 | `GET /invoices/{id}/edit`, `POST /invoices/{id}` | Edit draft only. |
 | `POST /invoices/{id}/delete` | Delete draft only. |
 | `POST /invoices/{id}/finalize`, `/void`, `/duplicate`, `/mark-sent` | Lifecycle actions (§5.2). |
@@ -357,6 +369,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 - One layout with a top nav: Dashboard, Invoices, Clients, Settings.
 - Responsive CSS: tables collapse into stacked cards on narrow screens, so it's usable on a phone (PRD §8).
 - `app.js` (progressive enhancement only):
+  - a per-row "Fixed / Rate" toggle that hides the quantity, unit and rate inputs for fixed lines (without JS, all inputs show, and a fixed line's quantity and unit are ignored);
   - add, remove and reorder line-item rows (without JS: a draft form shows 5 blank rows plus an "add more rows" button that posts back);
   - live totals preview, using the same rounding rules as the server, though the server's figure is always the one stored;
   - auto-ticking checklist items when steps 1 and 2 are clicked (the server records them either way).
@@ -441,7 +454,39 @@ ENTRYPOINT ["/tinvoice", "serve"]
 
 - The expected image size is about 15–20 MB. UID/GID 568 is TrueNAS's built-in `apps` user, so the dataset permissions match without extra setup.
 - `tinvoice healthcheck` makes a GET request to `http://127.0.0.1:8080/healthz` and exits 0 or 1. Distroless images have no `curl`.
-- Images are built for `linux/amd64` and `linux/arm64` with `docker buildx`. They're published either to GHCR by a GitHub Actions workflow on each tag, or pushed by hand from the dev machine. The plan will pick one.
+- Images are built for `linux/amd64` and `linux/arm64` with `docker buildx` in GitHub Actions and published to GHCR (`ghcr.io/<owner>/tinvoice`).
+
+### Release process & image tags
+
+**Rule: `latest` always means the most recent *stable release*, never the head of `main`.** No build from a branch can move `latest`.
+
+| Trigger | Workflow | Tags pushed |
+|---|---|---|
+| Pull request / push to any branch | `ci.yml`: `go vet`, `go test -race`, `go build`, `docker build` (not pushed) | none |
+| Push to `main` | `ci.yml` + `edge.yml` | `edge`, `sha-<7char>` only |
+| Push of tag `vX.Y.Z` (stable) | `release.yml` | `X.Y.Z`, `X.Y`, `X`, **`latest`** |
+| Push of tag `vX.Y.Z-rc.N` (pre-release) | `release.yml` | `X.Y.Z-rc.N` only (no `latest`, no `X.Y`/`X`) |
+
+`release.yml`:
+1. Checks the tag is valid semver and that the tagged commit is already on `main`, which blocks releases from feature branches.
+2. Runs the full test suite again; nothing is published if it fails.
+3. Builds the multi-arch image with `-X main.version=X.Y.Z` and pushes the tags above. Tags come from `docker/metadata-action` with `flavor: latest=false` plus an explicit `type=raw,value=latest,enable=<stable tag only>`, so `latest` is never added by accident.
+4. Creates a GitHub Release whose notes are that version's section of `CHANGELOG.md`.
+
+**Cutting a release** (written up in `RELEASING.md`, and scripted as `make release VERSION=X.Y.Z`):
+1. Start from a clean, up-to-date `main` with CI passing.
+2. Move the `## [Unreleased]` notes in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD` and commit (`release: vX.Y.Z`).
+3. Create an annotated tag `vX.Y.Z` and push the commit and the tag.
+4. Watch `release.yml` finish, then upgrade TrueNAS (below).
+
+**Versioning:** SemVer. Bump the minor version for anything with a DB migration and the major version for breaking config changes. Pre-1.0 milestone builds are released as `v0.N.0`. The running version shows in Settings → About and in the startup log line.
+
+**Which tag TrueNAS uses:**
+- Recommended: pin an exact version (`:1.2.0`). To upgrade, edit the app YAML to the new version after reading the changelog. Every upgrade is a deliberate change you can roll back (restore the dataset snapshot and set the old tag back).
+- Acceptable: `:latest` (or `:1`), where TrueNAS's "Update"/re-pull brings in the latest stable release. It never picks up unreleased `main` builds.
+- `:edge` is only for testing.
+
+**Registry access:** make the GHCR package public so TrueNAS can pull without credentials (the source repo can stay private). If you'd rather keep it private, add a GHCR read-only token as a registry credential in TrueNAS (Apps → Configuration → Docker registries).
 
 ### TrueNAS Custom App
 
@@ -474,7 +519,7 @@ Remote access goes through Tailscale (the TrueNAS app or Tailscale Serve, which 
 | Layer | Approach |
 |---|---|
 | `money`, `invoice` | Table-driven unit tests for rounding, discount allocation, tax groups, status derivation and number formatting. This is where correctness matters most. |
-| `gmail` | Encoding of the compose URL (commas, `&`, newlines and unicode in the body), the `authuser` parameter, the length limit, template rendering. |
+| `gmail` | Encoding of the compose URL (commas, `&`, newlines and unicode in the body), the length limit, template rendering. |
 | `store` | Tests against a temp-file SQLite DB with real migrations: finalizing in a transaction, sequence handling per year, rejecting edits to finalized invoices. |
 | `web` | `httptest` end-to-end flows: setup → login → client → draft → finalize → checklist → payment → paid; CSRF rejection of cross-origin posts; auth redirects. |
 | `pdf` | Smoke tests: renders without error for edge cases (no logo, 60 lines, long descriptions, unicode). The output starts with `%PDF` and has the expected page count. Plus a manual visual check. |
@@ -491,8 +536,10 @@ Remote access goes through Tailscale (the TrueNAS app or Tailscale Serve, which 
 | Wrong `TZ` makes overdue status off by a day | `TZ` is shown in Settings → About, and the TrueNAS compose example sets it explicitly. |
 | Data loss on upgrade | Migrations only move forward. The release notes recommend taking a dataset snapshot before upgrading. The app writes a `VACUUM INTO` backup to `/data/backups/pre-migration-<ver>.db` before running any pending migration. |
 
-## 16. Open design questions
+## 16. Design decisions
 
-1. **PDF page size:** should Letter or A4 be the default? (The `TZ` example assumes North America, so the draft default is Letter.)
-2. **Image publishing:** GitHub repo + GHCR via Actions, or build and push by hand to a private registry or local TrueNAS?
-3. **Partial-payment receipts:** the PRD lists a receipt email as a "Should". Is it worth including in v1, using the same compose-URL flow?
+| # | Question | Decision |
+|---|---|---|
+| 1 | PDF page size | US Letter, fixed. No setting in v1. |
+| 2 | Image publishing | GitHub Actions → GHCR, with an explicit tag-based release process. `latest` = last stable release, never `main` (§13). |
+| 3 | Payment receipt email | Not in v1. Moved to PRD §10 future candidates. |
