@@ -16,7 +16,15 @@ tinvoice runs as a **Custom App** on TrueNAS SCALE 24.10 (Electric Eel) or later
 2. Name it `tinvoice` (e.g. `tank/apps/tinvoice`). Set **Dataset Preset** to **Apps**, then **Save**.
 3. Select the new dataset and click **Edit** on the **Permissions** card. Set **Owner** and **Group** to `apps` (UID/GID **568**), tick **Apply Owner** and **Apply Group**, and **Save**.
 
-The container runs as UID/GID 568 (the built-in `apps` user), so it needs write access to this dataset. Note the dataset's mount path; you'll need it below (e.g. `/mnt/tank/apps/tinvoice`).
+The container runs as UID/GID 568 (the built-in `apps` user), so it needs write access to this dataset.
+
+Get the dataset's exact mount path from **System → Shell**. You'll paste it into the YAML below:
+
+```sh
+zfs list -o name,mountpoint | grep tinvoice      # e.g. Pool/Apps/tinvoice  /mnt/Pool/Apps/tinvoice
+```
+
+> **Copy the path exactly, capitals included.** Paths are case-sensitive: `/mnt/pool/...` and `/mnt/Pool/...` are different folders. If the path in the YAML doesn't exist, Docker doesn't report an error. It creates an empty **root-owned** folder there, tinvoice can't write to it, and the app stops right after starting, while the dataset shows the correct `apps` owner.
 
 ### 2. Schedule snapshots (backups)
 
@@ -38,7 +46,7 @@ Go to **Data Protection → Periodic Snapshot Tasks → Add**, choose the `tinvo
          TZ: America/Toronto                         # ← your time zone
          TINVOICE_SECURE_COOKIE: "false"             # "true" only when served over HTTPS
        volumes:
-         - /mnt/tank/apps/tinvoice:/data             # ← your dataset path from step 1
+         - /mnt/tank/apps/tinvoice:/data             # ← exact mountpoint from step 1 (case-sensitive)
    ```
 
 3. Click **Save**. TrueNAS pulls the image and starts the container. When it's up, the app shows **Running**, and its health check reports **healthy** after about 30 seconds.
@@ -84,7 +92,8 @@ tinvoice isn't meant to be exposed directly to the internet. To reach it away fr
 
 | Symptom | Likely cause |
 |---|---|
-| App stops right after start; logs mention `/data` isn't writable | Dataset permissions: redo step 1.3 (owner and group `apps`, 568). |
+| App stops right after start; logs mention `/data` isn't writable | First compare the YAML volume path with `zfs list -o name,mountpoint` **character for character**. A mismatch (often capitalisation) makes Docker mount a new root-owned folder instead of the dataset. If the paths match, check ownership with `stat -c '%U:%G' <path>`, and fix it with step 1.3 or `sudo chown 568:568 <path>`. |
+| App stops before you can read its logs | Run `sudo docker ps -a` (it includes stopped containers), then `sudo docker logs <name>`. |
 | Image pull fails with "denied" or "unauthorized" | The GHCR package is private. Make it public, or add a GHCR read-only token under **Apps → Configuration → Manage Container Image Registries**. |
 | Can't stay logged in | `TINVOICE_SECURE_COOKIE` is `"true"` but you're using plain `http://`. |
 | Invoices show overdue a day early or late | `TZ` isn't set to your time zone. |
