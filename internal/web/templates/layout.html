@@ -1,0 +1,35 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{block "title" .}}{{end}} · tinvoice</title>
+  <link rel="stylesheet" href="{{asset "app.css"}}">
+</head>
+<body{{if not .User}} class="auth-page"{{end}}>
+{{if .User}}
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="/">tinvoice</a>
+      <nav class="nav" aria-label="Main">
+        <a href="/"{{if eq .Nav "dashboard"}} aria-current="page"{{end}}>Dashboard</a>
+        <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>
+      </nav>
+      <div class="account">
+        <span>{{.User.Username}}</span>
+        <form method="post" action="/logout"><button type="submit" class="link">Sign out</button></form>
+      </div>
+    </div>
+  </header>
+{{end}}
+  <main>
+{{template "content" .}}
+  </main>
+{{if .User}}
+  <footer class="site-footer">tinvoice {{.Version}}</footer>
+{{end}}
+</body>
+</html>
+{{end}}
+
+{{define "field-error"}}{{with .}}<span class="field-error">{{.}}</span>{{end}}{{end}}

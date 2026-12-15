@@ -1,0 +1,12 @@
+{{define "title"}}Dashboard{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Dashboard</h1>
+</div>
+{{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+<div class="card">
+  <h2>Welcome, {{.User.Username}}</h2>
+  <p>tinvoice is set up and you're signed in.</p>
+  <p class="muted">Clients and invoices arrive in the next releases. Meanwhile, your account settings are under <a href="/settings">Settings</a>.</p>
+</div>
+{{end}}

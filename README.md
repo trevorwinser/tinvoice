@@ -73,6 +73,8 @@ sudo docker ps --format '{{.Names}}' | grep tinvoice        # find the container
 sudo docker exec -it ix-tinvoice-tinvoice-1 /tinvoice reset-password
 ```
 
+This signs out every browser. If sign-in is locked after too many failed attempts, restart the app (**Apps → tinvoice → Restart**) to clear the lock.
+
 ### 5. Remote access (optional)
 
 tinvoice isn't meant to be exposed directly to the internet. To reach it away from home, use one of:

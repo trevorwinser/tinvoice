@@ -1,0 +1,30 @@
+{{define "title"}}Set up{{end}}
+{{define "content"}}
+<div class="auth-card">
+  <span class="brand">tinvoice</span>
+  <div class="card">
+    <h1>Create your account</h1>
+    <p class="muted">This is the only account. You'll use it to sign in from now on.</p>
+    {{with .Errors.form}}<div class="alert error">{{.}}</div>{{end}}
+    <form method="post" action="/setup" novalidate>
+      <div class="field{{if .Errors.username}} has-error{{end}}">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{.Form.username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        {{template "field-error" .Errors.username}}
+      </div>
+      <div class="field{{if .Errors.password}} has-error{{end}}">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="new-password" minlength="12" required>
+        <span class="hint">At least 12 characters. A few random words work well.</span>
+        {{template "field-error" .Errors.password}}
+      </div>
+      <div class="field{{if .Errors.confirm}} has-error{{end}}">
+        <label for="confirm">Confirm password</label>
+        <input type="password" id="confirm" name="confirm" autocomplete="new-password" required>
+        {{template "field-error" .Errors.confirm}}
+      </div>
+      <button type="submit" class="block">Create account</button>
+    </form>
+  </div>
+</div>
+{{end}}

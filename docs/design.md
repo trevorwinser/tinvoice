@@ -394,8 +394,9 @@ The PRD's threat model (§11.3) is LAN or tunnel only, one user, never exposed d
 - **Passwords:** argon2id (`m=64MiB, t=1, p=4`), stored as a PHC string. The minimum length is 12. You can change your password in Settings.
 - **Sessions:** a 32-byte random token in cookie `tinvoice_session` (`HttpOnly`, `SameSite=Lax`, `Secure` when configured). Only the sha256 of the token is stored in the database. Logging out deletes the row, and expired rows are cleaned up hourly.
 - **CSRF:** `http.CrossOriginProtection` (Sec-Fetch-Site / Origin checks) on every request that changes data, plus `SameSite=Lax`.
-- **Login throttling:** an in-memory per-IP limiter of 5 failures per 15 minutes, then a lockout that doubles each time. It also slows guessing through a tunnel.
-- **Recovery:** `tinvoice reset-password` resets the password from the CLI (run with `docker exec`), since there's no email-based reset.
+- **Login throttling:** an in-memory per-IP limiter of 5 failures per 15 minutes, then a 15-minute lockout that doubles each time, **capped at 4 hours** so failed attempts by someone else can't lock you out for days. A successful login or an app restart clears it. The client IP is the connection address; `X-Forwarded-For` is ignored because it's easy to forge, so behind a proxy all logins share one throttle (fine for one user). A wrong username takes as long as a wrong password, using a dummy hash, so it doesn't reveal which was wrong.
+- **Recovery:** `tinvoice reset-password` resets the password from the CLI (run with `docker exec -it`; `--password-stdin` for scripts), since there's no email-based reset. It signs out every session.
+- **Caching:** every page response has `Cache-Control: no-store`, since pages contain client and invoice data. Static assets are served with a content-hash `?v=` and cached as `immutable`.
 - **Uploads:** the content type is detected from the file bytes, never trusted from the browser, and the file is stored under a fixed name.
 - **Output:** `html/template` escapes everything automatically, and the CSP blocks inline scripts.
 

@@ -1,0 +1,51 @@
+{{define "title"}}Account settings{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  <nav class="settings-nav" aria-label="Settings sections">
+    <a href="/settings/account" aria-current="page">Account</a>
+  </nav>
+  <div>
+    {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    <section class="card">
+      <h2>Account</h2>
+      <dl class="details">
+        <dt>Username</dt><dd>{{.User.Username}}</dd>
+        <dt>Created</dt><dd>{{date .User.CreatedAt}}</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Change password</h2>
+      <p class="muted">Changing your password signs out every other browser that's signed in.</p>
+      {{with .Errors.form}}<div class="alert error">{{.}}</div>{{end}}
+      <form method="post" action="/settings/account/password" class="form-narrow" novalidate>
+        <div class="field{{if .Errors.current}} has-error{{end}}">
+          <label for="current">Current password</label>
+          <input type="password" id="current" name="current" autocomplete="current-password" required>
+          {{template "field-error" .Errors.current}}
+        </div>
+        <div class="field{{if .Errors.password}} has-error{{end}}">
+          <label for="password">New password</label>
+          <input type="password" id="password" name="password" autocomplete="new-password" minlength="12" required>
+          <span class="hint">At least 12 characters.</span>
+          {{template "field-error" .Errors.password}}
+        </div>
+        <div class="field{{if .Errors.confirm}} has-error{{end}}">
+          <label for="confirm">Confirm new password</label>
+          <input type="password" id="confirm" name="confirm" autocomplete="new-password" required>
+          {{template "field-error" .Errors.confirm}}
+        </div>
+        <div class="actions"><button type="submit">Change password</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Forgot your password?</h2>
+      <p>There's no email reset. Reset it from the TrueNAS shell with <code class="mono">docker exec -it &lt;container&gt; /tinvoice reset-password</code> (see the README).</p>
+    </section>
+  </div>
+</div>
+{{end}}
