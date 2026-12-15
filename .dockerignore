@@ -1,0 +1,12 @@
+# Only what the Go build needs goes into the build context.
+.git
+.github
+bin
+dist
+data
+tmpdata
+docs
+*.md
+deploy/truenas-compose.yaml
+.env
+.env.*
