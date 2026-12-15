@@ -48,7 +48,7 @@ tinvoice is a single Go binary that serves a web UI rendered on the server and s
 | Database | SQLite through `modernc.org/sqlite` (pure Go) | No CGO; one file to back up; WAL mode. |
 | SQL access | Hand-written `database/sql` queries in `internal/store` | About 8 tables, so a code generator or ORM isn't worth it. |
 | Migrations | Embedded numbered `.sql` files with a small runner | Runs automatically on startup (PRD §8). |
-| PDF | `github.com/go-pdf/fpdf` + embedded TTF font | Pure Go, fast, supports UTF-8 with a TTF font. **Check that it's still maintained when implementation starts;** the fallback is `github.com/signintech/gopdf`. |
+| PDF | `github.com/signintech/gopdf` + embedded TTF font | Pure Go, actively maintained, UTF-8 via TTF. Chosen in the M0 spike: `go-pdf/fpdf` was archived in March 2025. The spike rendered 60 lines over 2 Letter pages, with unicode, an image, wrapping and a rotated watermark, in about 10 ms. `SetTransparency` had no effect on text, so the DRAFT watermark is drawn first in a pale solid color (≈ `#F5D7D7`) with content on top. |
 | Passwords | `golang.org/x/crypto/argon2` (argon2id) | PRD §8. |
 | Logging | `log/slog` JSON to stdout | Shows up in TrueNAS app logs. |
 | Timezones | `import _ "time/tzdata"` | The image has no OS tz database; the `TZ` env var still works. |
@@ -423,7 +423,7 @@ Drafts are excluded. A `from`/`to` filter applies to the issue date (invoices) o
 | Module | Purpose |
 |---|---|
 | `modernc.org/sqlite` | SQLite driver (pure Go) |
-| `github.com/go-pdf/fpdf` (or `signintech/gopdf`) | PDF rendering |
+| `github.com/signintech/gopdf` | PDF rendering (pulls in `phpdave11/gofpdi` and `pkg/errors`) |
 | `golang.org/x/crypto` | argon2id |
 
 That is the whole list. Tests use only the standard library.
@@ -532,7 +532,7 @@ Remote access goes through Tailscale (the TrueNAS app or Tailscale Serve, which 
 |---|---|
 | Gmail changes or retires the `view=cm` compose URL parameters | Everything is in one place (`internal/gmail`). The checklist still works with a copy-to-clipboard fallback for subject and body. |
 | You forget to attach the PDF in Gmail | The checklist tells you to attach it in step 2. The PDF filename matches the invoice number, so it's easy to find. |
-| The PDF library is unmaintained | The renderer sits behind a small `pdf.Render` interface. `signintech/gopdf` is the fallback. Finalized PDFs are already saved as files, so swapping libraries never changes past invoices. |
+| The PDF library becomes unmaintained | The renderer sits behind a small `pdf.Render` interface. Finalized PDFs are already saved as files, so swapping libraries never changes past invoices. |
 | Wrong `TZ` makes overdue status off by a day | `TZ` is shown in Settings → About, and the TrueNAS compose example sets it explicitly. |
 | Data loss on upgrade | Migrations only move forward. The release notes recommend taking a dataset snapshot before upgrading. The app writes a `VACUUM INTO` backup to `/data/backups/pre-migration-<ver>.db` before running any pending migration. |
 

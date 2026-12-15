@@ -1,2 +1,9 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalize text files and keep LF in the working tree (Makefile, shell
+# scripts and Docker files must have LF line endings).
+* text=auto eol=lf
+
+# Binary assets
+*.ttf binary
+*.png binary
+*.jpg binary
+*.pdf binary
