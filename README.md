@@ -4,6 +4,85 @@ A small, self-hosted invoicing app for one freelancer. Single Go binary + SQLite
 
 > **Status:** under development. See [`docs/plan.md`](docs/plan.md) for progress.
 
+## Install on TrueNAS SCALE (first time)
+
+> **Note:** container images are published from release `v0.1.0` (milestone M2). Until then, these steps describe the intended install.
+
+tinvoice runs as a **Custom App** on TrueNAS SCALE 24.10 (Electric Eel) or later, which run apps with Docker. Everything it stores (database, logo, invoice PDFs) lives in one dataset, so snapshots of that dataset are your backups.
+
+### 1. Create the dataset
+
+1. Go to **Datasets**, select your pool (e.g. `tank`) or an existing `apps` parent dataset, and click **Add Dataset**.
+2. Name it `tinvoice` (e.g. `tank/apps/tinvoice`). Set **Dataset Preset** to **Apps**, then **Save**.
+3. Select the new dataset and click **Edit** on the **Permissions** card. Set **Owner** and **Group** to `apps` (UID/GID **568**), tick **Apply Owner** and **Apply Group**, and **Save**.
+
+The container runs as UID/GID 568 (the built-in `apps` user), so it needs write access to this dataset. Note the dataset's mount path; you'll need it below (e.g. `/mnt/tank/apps/tinvoice`).
+
+### 2. Schedule snapshots (backups)
+
+Go to **Data Protection → Periodic Snapshot Tasks → Add**, choose the `tinvoice` dataset, and pick a schedule. Daily with 30-day retention is a reasonable start. tinvoice uses SQLite in WAL mode, so a snapshot taken while the app is running restores cleanly.
+
+### 3. Install the app
+
+1. Go to **Apps → Discover Apps**, open the **⋮** menu (top right) and choose **Install via YAML**.
+2. Name the app `tinvoice` and paste the following, changing the three marked values:
+
+   ```yaml
+   services:
+     tinvoice:
+       image: ghcr.io/trevorwinser/tinvoice:0.1.0   # ← pin an exact release
+       restart: unless-stopped
+       ports:
+         - "30080:8080"                              # ← host port of your choice
+       environment:
+         TZ: America/Toronto                         # ← your time zone
+         TINVOICE_SECURE_COOKIE: "false"             # "true" only when served over HTTPS
+       volumes:
+         - /mnt/tank/apps/tinvoice:/data             # ← your dataset path from step 1
+   ```
+
+3. Click **Save**. TrueNAS pulls the image and starts the container. When it's up, the app shows **Running**, and its health check reports **healthy** after about 30 seconds.
+
+**About the settings:**
+
+| Setting | Why it matters |
+|---|---|
+| `image` tag | Pin an exact version such as `0.1.0` so upgrades only happen when you change it. `latest` always means the newest **stable release** (never unreleased code), if you'd rather follow it. |
+| `TZ` | Decides what "today" is, which affects due dates and when an invoice shows as overdue. Use a [tz database name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). |
+| Port | TrueNAS's own web UI uses 80/443, so pick a free high port. `30080` is just a suggestion. |
+| `TINVOICE_SECURE_COOKIE` | Leave `"false"` for plain HTTP on your LAN. Set `"true"` once you access tinvoice over HTTPS (see step 5), or logins won't work over HTTP. |
+
+### 4. First run
+
+1. Browse to `http://<your-nas-ip>:30080`.
+2. You're sent to the **setup** page. Create your username and password (at least 12 characters). This page disappears once an account exists.
+3. Go to **Settings** and fill in your business profile, invoice numbering (set **Next number** if you're continuing an existing sequence), currency, payment terms and email templates.
+
+Forgot your password? The container has no shell of its own, so run the reset from the TrueNAS host. Open **System → Shell** and run:
+
+```sh
+sudo docker ps --format '{{.Names}}' | grep tinvoice        # find the container name, e.g. ix-tinvoice-tinvoice-1
+sudo docker exec -it ix-tinvoice-tinvoice-1 /tinvoice reset-password
+```
+
+### 5. Remote access (optional)
+
+tinvoice isn't meant to be exposed directly to the internet. To reach it away from home, use one of:
+
+- **Tailscale:** install the Tailscale app on TrueNAS and reach `http://<nas-tailscale-name>:30080` from your devices. To get HTTPS, use [Tailscale Serve](https://tailscale.com/kb/1312/serve) in front of the port and set `TINVOICE_SECURE_COOKIE: "true"`.
+- **An existing reverse proxy** (Nginx Proxy Manager, Caddy, Traefik) that terminates TLS and limits access, also with `TINVOICE_SECURE_COOKIE: "true"`.
+
+### Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| App stops right after start; logs mention `/data` isn't writable | Dataset permissions: redo step 1.3 (owner and group `apps`, 568). |
+| Image pull fails with "denied" or "unauthorized" | The GHCR package is private. Make it public, or add a GHCR read-only token under **Apps → Configuration → Manage Container Image Registries**. |
+| Can't stay logged in | `TINVOICE_SECURE_COOKIE` is `"true"` but you're using plain `http://`. |
+| Invoices show overdue a day early or late | `TZ` isn't set to your time zone. |
+
+Logs are under **Apps → tinvoice → Logs**.
+
 ## Docs
 
 - [Product requirements](docs/prd.md)
