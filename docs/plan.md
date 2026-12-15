@@ -211,7 +211,7 @@ Rough size, part-time solo with Claude Code: M0–M3 about 1 week, M4–M7 about
 | Risk | When it surfaces | Response |
 |---|---|---|
 | The PDF library turns out unsuitable | M0.3 spike | **Resolved in M0:** `go-pdf/fpdf` is archived; `signintech/gopdf` passed the spike and is the choice (design §2). |
-| Gmail URL parameters behave differently than expected (e.g. body length, newline handling) | M0.4 spike | Adjust design §6 early; fall back to a "copy subject/body" button. |
+| Gmail URL parameters behave differently than expected (e.g. body length, newline handling) | M0.4 spike | **Resolved in M0:** `url.Values` encoding checked in Gmail; all parameters and special characters behave as designed. |
 | CSP `form-action` blocks the redirect to Gmail in some browser | 8.3 | Cross-browser check; if it's blocked, drop `form-action` or switch step 2 to a GET link that records the event with JS `sendBeacon`. |
 | The JS and Go totals drift apart | 6.3 | Shared fixtures; the server's figure is always the one stored. |
 | GHCR permissions or multi-arch build problems | M2 | Fixed while the app is still empty, which is when it's cheapest to fix. |

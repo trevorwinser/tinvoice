@@ -298,7 +298,7 @@ https://mail.google.com/mail/?view=cm&fs=1&tf=1
     &su=<subject>&body=<body>
 ```
 
-Every value is query-escaped with `url.Values`. Using a form post means this step works and gets recorded without JavaScript; `target="_blank"` keeps tinvoice open in the original tab. If the finished URL is longer than about 8,000 characters, the page shows an error asking you to shorten the body (in practice an invoice email is around 500 characters).
+Every value is query-escaped with `url.Values` (spaces become `+`). The M0 spike confirmed in Gmail that this works: multiple To addresses, Cc and Bcc are all filled in, and the subject and body keep `&`, `#`, `+`, `%`, line breaks and non-ASCII characters (`ë`, `€`, `—`, curly quotes) exactly. Using a form post means this step works and gets recorded without JavaScript; `target="_blank"` keeps tinvoice open in the original tab. If the finished URL is longer than about 8,000 characters, the page shows an error asking you to shorten the body (in practice an invoice email is around 500 characters).
 
 **Step 3: Sent.** Ticking the checkbox submits `POST /invoices/{id}/send/confirm`. If `pdf_downloaded_at` or `compose_opened_at` is empty, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are set, the invoice is marked sent with `sent_method='checklist'`.
 
