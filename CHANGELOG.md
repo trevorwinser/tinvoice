@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - `tinvoice serve` runs the web server with a placeholder home page; `GET /healthz` reports database health for the container health check.
