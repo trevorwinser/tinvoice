@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 
 - First-run setup page to create your account (username + password of at least 12 characters). It disappears once the account exists.
