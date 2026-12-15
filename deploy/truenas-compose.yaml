@@ -1,0 +1,16 @@
+# TrueNAS SCALE: Apps → Discover Apps → ⋮ → Install via YAML.
+# Full walkthrough: README.md, "Install on TrueNAS SCALE".
+#
+# Change the marked values. Pin an exact version; to upgrade, read
+# CHANGELOG.md, snapshot the dataset, then change the tag here.
+services:
+  tinvoice:
+    image: ghcr.io/trevorwinser/tinvoice:0.1.0   # ← exact release
+    restart: unless-stopped
+    ports:
+      - "30080:8080"                              # ← host port
+    environment:
+      TZ: America/Toronto                         # ← your time zone
+      TINVOICE_SECURE_COOKIE: "false"             # "true" when served over HTTPS
+    volumes:
+      - /mnt/tank/apps/tinvoice:/data             # ← your dataset path
