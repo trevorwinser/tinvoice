@@ -1,0 +1,23 @@
+{{define "title"}}Sign in{{end}}
+{{define "content"}}
+<div class="auth-card">
+  <span class="brand">tinvoice</span>
+  <div class="card">
+    <h1>Sign in</h1>
+    {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    {{with .Errors.form}}<div class="alert error" role="alert">{{.}}</div>{{end}}
+    <form method="post" action="/login" novalidate>
+      <input type="hidden" name="next" value="{{.Form.next}}">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{.Form.username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required{{if not .Form.username}} autofocus{{end}}>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required{{if .Form.username}} autofocus{{end}}>
+      </div>
+      <button type="submit" class="block">Sign in</button>
+    </form>
+  </div>
+</div>
+{{end}}

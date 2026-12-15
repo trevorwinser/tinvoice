@@ -2,9 +2,10 @@
 //
 // Usage:
 //
-//	tinvoice [serve]      run the web server (the default)
-//	tinvoice healthcheck  probe the running server; exit 0 if healthy
-//	tinvoice version      print the version
+//	tinvoice [serve]         run the web server (the default)
+//	tinvoice healthcheck     probe the running server; exit 0 if healthy
+//	tinvoice reset-password  set a new password for the account
+//	tinvoice version         print the version
 package main
 
 import (
@@ -29,13 +30,13 @@ var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
 // run executes one subcommand. ctx is cancelled on SIGINT/SIGTERM.
-func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cmd := "serve"
 	if len(args) > 0 {
 		cmd = args[0]
@@ -45,6 +46,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return serve(ctx, getenv, stdout, stderr)
 	case "healthcheck":
 		return healthcheck(getenv, stderr)
+	case "reset-password":
+		return resetPassword(ctx, args[1:], getenv, stdin, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "tinvoice", version)
 		return 0
@@ -58,9 +61,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 }
 
 const usage = `Usage:
-  tinvoice [serve]      run the web server (the default)
-  tinvoice healthcheck  probe the running server; exit 0 if healthy
-  tinvoice version      print the version
+  tinvoice [serve]         run the web server (the default)
+  tinvoice healthcheck     probe the running server; exit 0 if healthy
+  tinvoice reset-password  set a new password for the account
+                           (prompts; or pass --password-stdin)
+  tinvoice version         print the version
 
 Configuration comes from environment variables; see docs/design.md §9.
 `
@@ -96,14 +101,23 @@ func serve(ctx context.Context, getenv func(string) string, stdout, stderr io.Wr
 	log.Info("database ready", "path", cfg.DBPath(), "migrations_applied", n)
 
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           web.New(web.Deps{DB: db, Logger: log, Version: version}),
+		Addr: cfg.Addr,
+		Handler: web.New(web.Deps{
+			Store:        db,
+			Logger:       log,
+			Version:      version,
+			SecureCookie: cfg.SecureCookie,
+			SessionTTL:   cfg.SessionTTL,
+			Location:     cfg.Location,
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
+
+	go cleanSessions(ctx, db, log)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -155,4 +169,24 @@ func healthcheck(getenv func(string) string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// cleanSessions deletes expired sessions every hour until ctx is done.
+func cleanSessions(ctx context.Context, db *store.DB, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := db.DeleteExpiredSessions(ctx, time.Now()); err != nil {
+			if ctx.Err() == nil {
+				log.Warn("delete expired sessions", "err", err)
+			}
+		} else if n > 0 {
+			log.Info("expired sessions deleted", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

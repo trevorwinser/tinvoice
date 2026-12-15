@@ -123,7 +123,8 @@ func (c Config) PrepareDataDir() error {
 	}
 	probe, err := os.CreateTemp(c.DataDir, ".write-test-*")
 	if err != nil {
-		return fmt.Errorf("data directory %s is not writable: %w (check dataset permissions)", c.DataDir, err)
+		return fmt.Errorf("data directory %s is not writable: %w%s (check the volume path matches the dataset exactly, then its owner)",
+			c.DataDir, err, ownershipHint(c.DataDir))
 	}
 	name := probe.Name()
 	probe.Close()

@@ -6,6 +6,20 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- First-run setup page to create your account (username + password of at least 12 characters). It disappears once the account exists.
+- Sign in and sign out. Sessions last 30 days and are extended while you use the app (`TINVOICE_SESSION_TTL`).
+- Sign-in throttling: 5 failed attempts in 15 minutes lock sign-in for 15 minutes, doubling on repeat (up to 4 hours).
+- Settings → Account: change your password; every other signed-in browser is signed out.
+- `tinvoice reset-password` to set a new password from the TrueNAS shell (`docker exec -it <container> /tinvoice reset-password`).
+- App layout and styling for desktop and phone, with a navigation bar.
+- Security headers (Content-Security-Policy and others) and rejection of forms submitted from other websites.
+
+### Changed
+
+- The "data directory is not writable" startup error now names the folder's owner and the user tinvoice runs as.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

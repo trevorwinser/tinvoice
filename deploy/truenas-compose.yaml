@@ -13,4 +13,4 @@ services:
       TZ: America/Toronto                         # ← your time zone
       TINVOICE_SECURE_COOKIE: "false"             # "true" when served over HTTPS
     volumes:
-      - /mnt/tank/apps/tinvoice:/data             # ← your dataset path
+      - /mnt/tank/apps/tinvoice:/data             # ← exact dataset mountpoint (case-sensitive)

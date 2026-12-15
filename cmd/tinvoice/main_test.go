@@ -10,6 +10,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/trevorwinser/tinvoice/internal/auth"
+	"github.com/trevorwinser/tinvoice/internal/store"
 )
 
 func envMap(m map[string]string) func(string) string {
@@ -18,20 +21,20 @@ func envMap(m map[string]string) func(string) string {
 
 func TestVersionAndUnknownCommand(t *testing.T) {
 	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"version"}, envMap(nil), &out, &errb); code != 0 {
+	if code := run(context.Background(), []string{"version"}, envMap(nil), nil, &out, &errb); code != 0 {
 		t.Fatalf("version exit %d", code)
 	}
 	if !strings.Contains(out.String(), "tinvoice dev") {
 		t.Errorf("version output %q", out.String())
 	}
-	if code := run(context.Background(), []string{"frobnicate"}, envMap(nil), &out, &errb); code != 2 {
+	if code := run(context.Background(), []string{"frobnicate"}, envMap(nil), nil, &out, &errb); code != 2 {
 		t.Errorf("unknown command exit %d, want 2", code)
 	}
 }
 
 func TestServeRejectsBadConfig(t *testing.T) {
 	var out, errb bytes.Buffer
-	code := run(context.Background(), []string{"serve"}, envMap(map[string]string{"TZ": "Nowhere/Land"}), &out, &errb)
+	code := run(context.Background(), []string{"serve"}, envMap(map[string]string{"TZ": "Nowhere/Land"}), nil, &out, &errb)
 	if code != 1 || !strings.Contains(errb.String(), "TZ") {
 		t.Fatalf("exit %d, stderr %q", code, errb.String())
 	}
@@ -43,7 +46,7 @@ func TestServeRefusesMissingDataDir(t *testing.T) {
 		"TINVOICE_ADDR":     "127.0.0.1:0",
 		"TINVOICE_DATA_DIR": filepath.Join(t.TempDir(), "not-mounted"),
 	})
-	if code := run(context.Background(), nil, env, &out, &errb); code != 1 {
+	if code := run(context.Background(), nil, env, nil, &out, &errb); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	if !strings.Contains(out.String(), "data directory not usable") {
@@ -86,12 +89,12 @@ func TestServeHealthcheckShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var logs syncBuffer
 	done := make(chan int, 1)
-	go func() { done <- run(ctx, []string{"serve"}, env, &logs, &logs) }()
+	go func() { done <- run(ctx, []string{"serve"}, env, nil, &logs, &logs) }()
 
 	healthy := false
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
 		var errb bytes.Buffer
-		if run(context.Background(), []string{"healthcheck"}, env, &errb, &errb) == 0 {
+		if run(context.Background(), []string{"healthcheck"}, env, nil, &errb, &errb) == 0 {
 			healthy = true
 			break
 		}
@@ -119,5 +122,58 @@ func TestServeHealthcheckShutdown(t *testing.T) {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("logs missing %s:\n%s", want, logs.String())
 		}
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	dataDir := t.TempDir()
+	env := envMap(map[string]string{"TINVOICE_DATA_DIR": dataDir})
+	ctx := context.Background()
+	var out, errb bytes.Buffer
+
+	// No account yet.
+	code := run(ctx, []string{"reset-password", "--password-stdin"}, env, strings.NewReader("a long new password\n"), &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "no account exists yet") {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+
+	// Create the account and a session directly.
+	db, err := store.Open(ctx, filepath.Join(dataDir, "tinvoice.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	old, _ := auth.HashPassword("the old password", auth.DefaultParams)
+	u, err := db.CreateUser(ctx, "me", old, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.CreateSession(ctx, []byte("tok"), u.ID, time.Now(), time.Now().Add(time.Hour))
+
+	// Too short: refused, nothing changes.
+	errb.Reset()
+	code = run(ctx, []string{"reset-password", "--password-stdin"}, env, strings.NewReader("short\n"), &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "at least 12") {
+		t.Fatalf("short password: exit %d, stderr %q", code, errb.String())
+	}
+
+	// No terminal and no --password-stdin: explains how to run it.
+	errb.Reset()
+	code = run(ctx, []string{"reset-password"}, env, strings.NewReader(""), &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "docker exec -it") {
+		t.Fatalf("no tty: exit %d, stderr %q", code, errb.String())
+	}
+
+	out.Reset()
+	code = run(ctx, []string{"reset-password", "--password-stdin"}, env, strings.NewReader("a long new password\r\n"), &out, &errb)
+	if code != 0 || !strings.Contains(out.String(), "Password for me changed") {
+		t.Fatalf("exit %d, out %q, err %q", code, out.String(), errb.String())
+	}
+	got, _ := db.TheUser(ctx)
+	if auth.VerifyPassword("a long new password", got.PasswordHash) != nil {
+		t.Error("new password does not verify (CRLF not trimmed?)")
+	}
+	if _, err := db.SessionByToken(ctx, []byte("tok"), time.Now()); err == nil {
+		t.Error("session survived the reset")
 	}
 }

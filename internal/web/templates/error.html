@@ -1,0 +1,10 @@
+{{define "title"}}{{.Data.Title}}{{end}}
+{{define "content"}}
+<div class="{{if not .User}}auth-card{{end}}">
+  <div class="card">
+    <h1>{{.Data.Title}}</h1>
+    <p>{{.Data.Message}}</p>
+    <p><a href="/">Go to the dashboard</a></p>
+  </div>
+</div>
+{{end}}
