@@ -86,7 +86,7 @@ Dependencies only point inward: `web` → `invoice`/`store`/`pdf`/`gmail`/`expor
 
 ## 4. Data model
 
-Every table uses `INTEGER PRIMARY KEY`. Timestamps are stored as UTC RFC 3339 text. Calendar dates (issue date, due date, payment date) are stored as `YYYY-MM-DD` text, which matches the display format (PRD §11.2) and sorts correctly as text.
+Every table uses `INTEGER PRIMARY KEY` and is declared `STRICT`, so SQLite enforces column types. The real schema is `internal/store/migrations/0001_init.sql`. It adds indexes, plus `CHECK` constraints for the lifecycle rules: a number exists exactly when the invoice is finalized, sent/void require finalized, and a fixed line has quantity 1000 and no unit. The listing below omits these for readability. Timestamps are stored as UTC RFC 3339 text. Calendar dates (issue date, due date, payment date) are stored as `YYYY-MM-DD` text, which matches the display format (PRD §11.2) and sorts correctly as text.
 
 ```sql
 -- single row (id = 1)
@@ -534,7 +534,7 @@ Remote access goes through Tailscale (the TrueNAS app or Tailscale Serve, which 
 | You forget to attach the PDF in Gmail | The checklist tells you to attach it in step 2. The PDF filename matches the invoice number, so it's easy to find. |
 | The PDF library becomes unmaintained | The renderer sits behind a small `pdf.Render` interface. Finalized PDFs are already saved as files, so swapping libraries never changes past invoices. |
 | Wrong `TZ` makes overdue status off by a day | `TZ` is shown in Settings → About, and the TrueNAS compose example sets it explicitly. |
-| Data loss on upgrade | Migrations only move forward. The release notes recommend taking a dataset snapshot before upgrading. The app writes a `VACUUM INTO` backup to `/data/backups/pre-migration-<ver>.db` before running any pending migration. |
+| Data loss on upgrade | Migrations only move forward. The release notes recommend taking a dataset snapshot before upgrading. The app writes a `VACUUM INTO` backup to `/data/backups/pre-migration-<ver>-<UTC timestamp>.db` before running any pending migration. |
 
 ## 16. Design decisions
 
