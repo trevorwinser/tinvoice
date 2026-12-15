@@ -40,7 +40,7 @@ tinvoice is a single Go binary that serves a web UI rendered on the server and s
 
 | Concern | Choice | Why |
 |---|---|---|
-| Language | Go 1.25+ (current stable) | Single binary, low memory. 1.25 adds `http.CrossOriginProtection`. |
+| Language | Go 1.27 (current stable; minimum set in `go.mod`) | Single binary, low memory. 1.25 adds `http.CrossOriginProtection`. |
 | HTTP | `net/http` `ServeMux` with method/path patterns | Covers everything needed; no framework required. |
 | Templates | `html/template` + `embed.FS` | Escapes output automatically; assets are compiled into the binary. |
 | CSS | One hand-written stylesheet (no build step) | Small app; nothing to build with npm. |
@@ -432,25 +432,13 @@ That is the whole list. Tests use only the standard library.
 
 ### Image
 
-The Dockerfile is a multi-stage build:
+The image is built by `deploy/Dockerfile` (multi-stage):
 
-```dockerfile
-FROM golang:1.25-alpine AS build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/tinvoice ./cmd/tinvoice
-
-FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/tinvoice /tinvoice
-USER 568:568
-VOLUME /data
-EXPOSE 8080
-HEALTHCHECK CMD ["/tinvoice", "healthcheck"]
-ENTRYPOINT ["/tinvoice", "serve"]
-```
+- **Build stage:** `golang:1.27-alpine` runs on the build machine's own platform and cross-compiles with `GOOS`/`GOARCH`, since the binary has no CGO. The arm64 image therefore needs no QEMU emulation. The version is set through `-X main.version`.
+- **Final stage:** `gcr.io/distroless/static-debian12:nonroot` with only `/tinvoice` and an empty `/data` owned by 568:568 (Docker copies that ownership into a new named volume). It sets `USER 568:568`, `VOLUME /data` and `EXPOSE 8080`.
+- **Health check:** `HEALTHCHECK` runs `/tinvoice healthcheck` with `--start-interval=2s`, so the app reports healthy a few seconds after starting instead of after the first 30 s interval.
+- **Entrypoint:** `ENTRYPOINT ["/tinvoice"]` with `CMD ["serve"]`, so `docker exec … /tinvoice reset-password` and `docker run <image> version` both work.
+- **Smoke test:** `scripts/smoke-image.sh` checks the image runs as 568:568, is under 30 MB, becomes healthy on a fresh volume, and answers `/healthz`. CI runs it on every push.
 
 - The expected image size is about 15–20 MB. UID/GID 568 is TrueNAS's built-in `apps` user, so the dataset permissions match without extra setup.
 - `tinvoice healthcheck` makes a GET request to `http://127.0.0.1:8080/healthz` and exits 0 or 1. Distroless images have no `curl`.
@@ -473,11 +461,13 @@ ENTRYPOINT ["/tinvoice", "serve"]
 3. Builds the multi-arch image with `-X main.version=X.Y.Z` and pushes the tags above. Tags come from `docker/metadata-action` with `flavor: latest=false` plus an explicit `type=raw,value=latest,enable=<stable tag only>`, so `latest` is never added by accident.
 4. Creates a GitHub Release whose notes are that version's section of `CHANGELOG.md`.
 
-**Cutting a release** (written up in `RELEASING.md`, and scripted as `make release VERSION=X.Y.Z`):
-1. Start from a clean, up-to-date `main` with CI passing.
-2. Move the `## [Unreleased]` notes in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD` and commit (`release: vX.Y.Z`).
-3. Create an annotated tag `vX.Y.Z` and push the commit and the tag.
+**Cutting a release** (the full runbook is `RELEASING.md`). `main` is protected, so the changelog change goes through a normal PR, and the scripts never push:
+1. `scripts/release.sh prepare X.Y.Z` on an up-to-date `main` creates branch `release/vX.Y.Z` with one commit that moves the `## [Unreleased]` notes under `## [X.Y.Z] - YYYY-MM-DD`.
+2. Push that branch, open a PR, and merge it once CI passes.
+3. `scripts/release.sh tag X.Y.Z` on the updated `main` checks the changelog section exists and creates the annotated tag. Then `git push origin vX.Y.Z`.
 4. Watch `release.yml` finish, then upgrade TrueNAS (below).
+
+Pre-releases skip step 1: `scripts/release.sh tag X.Y.Z-rc.N`, and the GitHub pre-release notes come from the `Unreleased` section.
 
 **Versioning:** SemVer. Bump the minor version for anything with a DB migration and the major version for breaking config changes. Pre-1.0 milestone builds are released as `v0.N.0`. The running version shows in Settings → About and in the startup log line.
 

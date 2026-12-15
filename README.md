@@ -72,6 +72,14 @@ tinvoice isn't meant to be exposed directly to the internet. To reach it away fr
 - **Tailscale:** install the Tailscale app on TrueNAS and reach `http://<nas-tailscale-name>:30080` from your devices. To get HTTPS, use [Tailscale Serve](https://tailscale.com/kb/1312/serve) in front of the port and set `TINVOICE_SECURE_COOKIE: "true"`.
 - **An existing reverse proxy** (Nginx Proxy Manager, Caddy, Traefik) that terminates TLS and limits access, also with `TINVOICE_SECURE_COOKIE: "true"`.
 
+### Upgrading
+
+1. Read the new version's notes in [`CHANGELOG.md`](CHANGELOG.md) or on the GitHub Releases page.
+2. Take a manual snapshot of the `tinvoice` dataset (**Datasets → tinvoice → Data Protection → Create Snapshot**).
+3. **Apps → tinvoice → Edit**: change the image tag (e.g. `0.1.0` → `0.2.0`) and **Save**. TrueNAS pulls the new image and recreates the container. Database migrations run automatically on startup, and tinvoice saves its own copy of the database to `backups/` before migrating.
+
+**Rolling back:** stop the app, roll the dataset back to the snapshot from step 2, set the previous image tag, and start the app again. Going back to an older version without rolling back the data won't work: tinvoice refuses to start on a database written by a newer version.
+
 ### Troubleshooting
 
 | Symptom | Likely cause |
