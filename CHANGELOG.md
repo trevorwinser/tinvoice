@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 
 - Settings → Business: your name, address, email, phone, tax ID and payment instructions, plus a logo (PNG or JPEG, up to 1 MB).
