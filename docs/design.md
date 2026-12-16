@@ -261,7 +261,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 |---|---|---|
 | Edit / delete | draft | Free to change. A draft can be hard-deleted. |
 | Finalize | draft | In one transaction: assign the number, freeze the totals and snapshot, render the PDF to `/data/pdfs/`, set `finalized_at`. |
-| Mark sent (checklist or manual) | finalized | Set `sent_at` and `sent_method`. Mark sent on a draft finalizes it first. Happens at most once; an invoice that's already sent can't be marked sent again. |
+| Mark sent (checklist or manual) | finalized | Set `sent_at` and `sent_method`. A draft must be finalized first (a separate step). Happens at most once; an invoice that's already sent can't be marked sent again. |
 | Record / delete payment | finalized, sent, partially paid, paid | Payments can be recorded before an invoice is sent (a client paying early is allowed). An overpayment shows a warning, but is allowed. |
 | Void | finalized, sent, partially paid | Set `voided_at` and the reason. Not allowed if any payments exist; delete them first. |
 | Duplicate | any | Create a new draft with the same client and lines, dated today. |
@@ -278,7 +278,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 
 ## 6. Gmail send flow (PRD E1/E2/E5)
 
-The invoice page shows a **Send** panel once the invoice is finalized. On a draft it shows a **Finalize & send…** button instead, which goes through the finalize confirmation page and returns to the panel.
+The invoice page shows a **Send** panel once the invoice is finalized; finalizing lands on it. A draft has a single **Finalize…** action and no send options. Below the checklist, a **Mark as sent** button (PRD E3) covers delivery some other way; it's the only place that button appears.
 
 ```
 ┌ Send via Gmail ─────────────────────────────────────────┐
@@ -358,7 +358,7 @@ The compose window opens in the browser's default Google account. Choosing a dif
 | `GET /invoices/{id}/edit`, `POST /invoices/{id}` | Edit draft only. |
 | `POST /invoices/{id}/delete` | Delete draft only. |
 | `POST /invoices/{id}/finalize`, `/void`, `/duplicate`, `/mark-sent` | Lifecycle actions (§5.2). |
-| `GET /invoices/{id}/finalize`, `GET /invoices/{id}/mark-sent` | Confirmation pages for a draft, showing the number it will get. |
+| `GET /invoices/{id}/finalize` | Confirmation page for finalizing a draft, showing the number it will get. |
 | `GET /invoices/{id}/pdf[?for=send]` | PDF (draft preview or frozen file). |
 | `POST /invoices/{id}/send/compose`, `/send/confirm` | Gmail checklist (§6). |
 | `POST /invoices/{id}/payments`, `POST /payments/{id}/delete` | Payments. |

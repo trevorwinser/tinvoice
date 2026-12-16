@@ -115,10 +115,8 @@ func (s *server) invoicePDF(w http.ResponseWriter, r *http.Request) {
 type confirmData struct {
 	Inv        store.Invoice
 	View       iv.Invoice
-	Action     string // "finalize" or "mark-sent"
 	NextNumber string // the number it's expected to get
 	Error      string
-	ThenSend   bool // finalizing to send through Gmail: return to the send panel
 	NoCode     bool // the client needs an invoice code first
 }
 
@@ -151,7 +149,7 @@ func (s *server) nextNumber(ctx context.Context, inv store.Invoice) (string, err
 	return f.Format(seq, inv.IssueDate, code), nil
 }
 
-func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice, action, problem string) {
+func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice, problem string) {
 	v, err := s.invoiceView(r.Context(), inv)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -172,8 +170,8 @@ func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status in
 			problem = store.ErrNoClientCode.Error()
 		}
 	}
-	d := confirmData{Inv: inv, View: v, Action: action, NextNumber: next, Error: problem,
-		ThenSend: r.FormValue("then") == "send", NoCode: problem == store.ErrNoClientCode.Error()}
+	d := confirmData{Inv: inv, View: v, NextNumber: next, Error: problem,
+		NoCode: problem == store.ErrNoClientCode.Error()}
 	s.render(w, r, status, "invoice_confirm", view{Nav: "invoices", Data: d})
 }
 
@@ -187,25 +185,12 @@ func (s *server) finalizeConfirm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/invoices/%d", inv.ID), http.StatusSeeOther)
 		return
 	}
-	s.renderConfirm(w, r, http.StatusOK, inv, "finalize", "")
-}
-
-// markSentConfirm asks before finalizing a draft to mark it sent.
-func (s *server) markSentConfirm(w http.ResponseWriter, r *http.Request) {
-	inv, ok := s.loadInvoice(w, r)
-	if !ok {
-		return
-	}
-	if inv.FinalizedAt != nil {
-		http.Redirect(w, r, fmt.Sprintf("/invoices/%d", inv.ID), http.StatusSeeOther)
-		return
-	}
-	s.renderConfirm(w, r, http.StatusOK, inv, "mark-sent", "")
+	s.renderConfirm(w, r, http.StatusOK, inv, "")
 }
 
 // finalize runs the finalize transaction. It reports whether it succeeded;
 // if not, it has already answered the request.
-func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invoice, action string) bool {
+func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invoice) bool {
 	_, err := s.Store.Finalize(r.Context(), inv.ID, s.Now(), s.PDFsDir, func(fin store.Invoice) ([]byte, error) {
 		v, err := iv.Build(fin, store.Snapshot{})
 		if err != nil {
@@ -221,7 +206,7 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invo
 		s.notDraft(w, r, inv.ID)
 	case errors.Is(err, store.ErrNoLines), errors.Is(err, store.ErrNegativeTotal), errors.Is(err, store.ErrNoClientCode),
 		errors.As(err, &taken):
-		s.renderConfirm(w, r, http.StatusUnprocessableEntity, inv, action, err.Error())
+		s.renderConfirm(w, r, http.StatusUnprocessableEntity, inv, err.Error())
 	default:
 		s.serverError(w, r, err)
 	}
@@ -233,36 +218,23 @@ func (s *server) invoiceFinalize(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.finalize(w, r, inv, "finalize") {
-		to := fmt.Sprintf("/invoices/%d?done=finalized", inv.ID)
-		if r.PostFormValue("then") == "send" {
-			to += "#send"
-		}
-		http.Redirect(w, r, to, http.StatusSeeOther)
+	if s.finalize(w, r, inv) {
+		http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=finalized#send", inv.ID), http.StatusSeeOther)
 	}
 }
 
 // invoiceMarkSent records delivery outside the Gmail checklist (PRD E3).
-// A draft is finalized first.
+// Only finalized invoices; a draft is finalized on its own first.
 func (s *server) invoiceMarkSent(w http.ResponseWriter, r *http.Request) {
 	inv, ok := s.loadInvoice(w, r)
 	if !ok {
 		return
 	}
-	if inv.FinalizedAt == nil && !s.finalize(w, r, inv, "mark-sent") {
+	err := s.Store.MarkSent(r.Context(), inv.ID, "manual", s.Now())
+	if s.sendStepFailed(w, r, err) {
 		return
 	}
-	err := s.Store.MarkSent(r.Context(), inv.ID, "manual", s.Now())
-	switch {
-	case errors.Is(err, store.ErrAlreadySent):
-		s.errorPage(w, r, http.StatusConflict, "Already sent", "This invoice was already marked as sent.")
-	case errors.Is(err, store.ErrVoided):
-		s.errorPage(w, r, http.StatusConflict, "Invoice is void", "A void invoice can't be marked as sent.")
-	case err != nil:
-		s.serverError(w, r, err)
-	default:
-		http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=sent", inv.ID), http.StatusSeeOther)
-	}
+	http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=sent#send", inv.ID), http.StatusSeeOther)
 }
 
 // ---------- void ----------

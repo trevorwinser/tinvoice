@@ -27,10 +27,8 @@ func harborInvoice(t *testing.T, e *env, b *browser) (string, int64) {
 	id := idFrom(t, r.location, "/invoices/", "?done=saved")
 	p := fmt.Sprintf("/invoices/%d", id)
 
-	// A draft offers "Finalize & send", which comes back to the panel.
-	contains(t, b.get(p), "Finalize &amp; send…", p+"/finalize?then=send")
-	contains(t, b.get(p+"/finalize?then=send"), `name="then" value="send"`)
-	expect(t, b.post(p+"/finalize", url.Values{"then": {"send"}}), 303, p+"?done=finalized#send")
+	// Finalizing lands on the send panel.
+	expect(t, b.post(p+"/finalize", url.Values{}), 303, p+"?done=finalized#send")
 	return p, id
 }
 
@@ -223,6 +221,8 @@ func TestSendPanelExtras(t *testing.T) {
 	r := b.get(p)
 	contains(t, r, "3. I&#39;ve sent it from Gmail", `data-for="to"`, `data-for="subject"`)
 	notContains(t, r, `type="checkbox" name="sent"`)
+	// The page loads app.js, which does the ticking and the on-page checks.
+	contains(t, r, `<script src="/static/app.js?v=`)
 
 	// BCC on without a business email: a warning, and saving still works.
 	st, _ := e.db.GetSettings(ctx)

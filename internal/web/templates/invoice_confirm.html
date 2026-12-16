@@ -1,9 +1,9 @@
-{{define "title"}}{{if eq .Data.Action "finalize"}}Finalize invoice{{else}}Mark as sent{{end}}{{end}}
+{{define "title"}}Finalize invoice{{end}}
 {{define "content"}}
 {{$d := .Data}}{{$inv := $d.Inv}}{{$v := $d.View}}
 <p class="crumbs"><a href="/invoices">Invoices</a> · <a href="/invoices/{{$inv.ID}}">Draft</a></p>
 <div class="page-header">
-  <h1>{{if eq $d.Action "finalize"}}Finalize this invoice?{{else}}Mark this invoice as sent?{{end}}</h1>
+  <h1>Finalize this invoice?</h1>
 </div>
 {{with $d.Error}}<div class="alert error">{{.}}</div>{{end}}
 
@@ -19,19 +19,13 @@
 </section>
 
 <section class="card">
-  {{if eq $d.Action "finalize"}}
   <p>Finalizing gives the invoice its number and saves its PDF. After that its lines, amounts, client and dates
-     can't be changed: to correct it you void it and issue a new one.</p>
-  {{else}}
-  <p>Use this when you've delivered the invoice some other way than the Gmail checklist. The draft is finalized first:
-     it gets its number, its PDF is saved and it can't be edited any more. Then it's marked as sent today.</p>
-  {{end}}
+     can't be changed: to correct it you void it and issue a new one. You send it from the invoice page afterwards.</p>
   <p class="hint">The business and client details are copied onto the invoice as they are now, so later edits to them
      don't change it. <a href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">Preview the PDF</a> first if you like.</p>
   {{if not $d.Error}}
-  <form method="post" action="/invoices/{{$inv.ID}}/{{$d.Action}}" class="actions">
-    {{if $d.ThenSend}}<input type="hidden" name="then" value="send">{{end}}
-    <button type="submit">{{if eq $d.Action "finalize"}}Finalize as {{$d.NextNumber}}{{else}}Finalize as {{$d.NextNumber}} and mark sent{{end}}</button>
+  <form method="post" action="/invoices/{{$inv.ID}}/finalize" class="actions">
+    <button type="submit">Finalize as {{$d.NextNumber}}</button>
     <a href="/invoices/{{$inv.ID}}">Cancel</a>
   </form>
   {{else}}

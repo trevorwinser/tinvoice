@@ -12,15 +12,9 @@
     {{if eq $d.Status "draft"}}
       <a class="button" href="/invoices/{{$inv.ID}}/edit">Edit</a>
       <a class="button secondary" href="/invoices/{{$inv.ID}}/finalize">Finalize…</a>
-      <a class="button secondary" href="/invoices/{{$inv.ID}}/mark-sent">Mark as sent…</a>
       <a class="button secondary" href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">Preview PDF</a>
     {{else}}
       <a class="button" href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">PDF</a>
-      {{if $d.CanMarkSent}}
-      <form method="post" action="/invoices/{{$inv.ID}}/mark-sent" class="inline">
-        <button type="submit" class="secondary">Mark as sent</button>
-      </form>
-      {{end}}
     {{end}}
     <form method="post" action="/invoices/{{$inv.ID}}/duplicate" class="inline">
       <button type="submit" class="secondary">Duplicate</button>
@@ -101,13 +95,7 @@
 </section>
 {{end}}
 
-{{if eq $d.Status "draft"}}
-<section class="card" id="send">
-  <h2>Send</h2>
-  <p>Finalize the invoice to send it through Gmail: it gets its number and its PDF is saved.</p>
-  <a class="button" href="/invoices/{{$inv.ID}}/finalize?then=send">Finalize &amp; send…</a>
-</section>
-{{else if $d.Send}}{{template "send-panel" .}}
+{{if $d.Send}}{{template "send-panel" .}}
 {{else if $inv.SentAt}}{{template "send-record" $inv}}
 {{end}}
 
@@ -193,8 +181,16 @@
       </li>
     </ol>
   </form>
+  <form method="post" action="/invoices/{{$inv.ID}}/mark-sent" class="manual-sent">
+    <span class="hint">Delivered it some other way than Gmail?</span>
+    <button type="submit" class="secondary">Mark as sent</button>
+  </form>
 </section>
 {{end}}
+
+{{define "scripts"}}{{if .Data.Send}}
+<script src="{{asset "app.js"}}" defer></script>
+{{end}}{{end}}
 
 {{define "send-record"}}
 <section class="card" id="send">

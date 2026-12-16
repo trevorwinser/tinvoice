@@ -179,7 +179,7 @@ func TestFinalizedInvoiceIsLocked(t *testing.T) {
 	r := b.post("/invoices", invoiceValues(lake.ID, "2026-03-10", "", "fixed|Fee|||100|0"))
 	id := idFrom(t, r.location, "/invoices/", "?done=saved")
 	p := fmt.Sprintf("/invoices/%d", id)
-	expect(t, b.post(p+"/finalize", url.Values{}), 303, p+"?done=finalized")
+	expect(t, b.post(p+"/finalize", url.Values{}), 303, p+"?done=finalized#send")
 	expect(t, b.post(p, invoiceValues(lake.ID, "2026-03-10", "", "fixed|Changed|||1|0")), 409, "")
 	expect(t, b.post(p+"/delete", url.Values{}), 409, "")
 	expect(t, b.get(p+"/edit"), 409, "")

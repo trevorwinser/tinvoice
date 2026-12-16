@@ -30,13 +30,15 @@ func TestInvoiceLifecycle(t *testing.T) {
 		!strings.Contains(r.header.Get("Content-Disposition"), fmt.Sprintf("draft-%d.pdf", id)) {
 		t.Errorf("draft pdf: %q %v", r.body[:min(len(r.body), 10)], r.header)
 	}
-	contains(t, b.get(p), "Finalize…", "Mark as sent…", "Preview PDF", "Delete this draft")
+	r = b.get(p)
+	contains(t, r, "Finalize…", "Preview PDF", "Delete this draft")
+	notContains(t, r, "Mark as sent", "Finalize &amp; send", "/mark-sent", "Send via Gmail") // one way to finalize
 
 	// Confirm first; the page shows the number it will get.
 	r = b.get(p + "/finalize")
 	expect(t, r, 200, "")
 	contains(t, r, "Finalize as INV-2026-001", "can't be changed")
-	expect(t, b.post(p+"/finalize", url.Values{}), 303, p+"?done=finalized")
+	expect(t, b.post(p+"/finalize", url.Values{}), 303, p+"?done=finalized#send")
 
 	file := filepath.Join(e.pdfs, "INV-2026-001.pdf")
 	stored, err := os.ReadFile(file)
@@ -44,7 +46,12 @@ func TestInvoiceLifecycle(t *testing.T) {
 		t.Fatalf("stored pdf: %v", err)
 	}
 	r = b.get(p + "?done=finalized")
-	contains(t, r, "INV-2026-001", "status-finalized", "Finalized.", "Mark as sent", "Void this invoice", `href="`+p+`/pdf"`)
+	contains(t, r, "INV-2026-001", "status-finalized", "Finalized.", "Void this invoice", `href="`+p+`/pdf"`)
+	// "Mark as sent" is only at the foot of the send panel, after the checklist.
+	if i, j := strings.Index(r.body, `id="confirm-form"`), strings.Index(r.body, `action="`+p+`/mark-sent"`); i < 0 || j < i ||
+		strings.Count(r.body, "/mark-sent") != 1 {
+		t.Error("Mark as sent should appear once, below the checklist")
+	}
 	notContains(t, r, "Delete this draft", "Finalize…", p+"/edit")
 
 	// The finalized PDF is the stored file, whatever changes later.
@@ -63,7 +70,7 @@ func TestInvoiceLifecycle(t *testing.T) {
 	expect(t, b.get(p+"/finalize"), 303, p)
 
 	// PRD E3: mark sent by hand, once.
-	expect(t, b.post(p+"/mark-sent", url.Values{}), 303, p+"?done=sent")
+	expect(t, b.post(p+"/mark-sent", url.Values{}), 303, p+"?done=sent#send")
 	contains(t, b.get(p), "status-sent", "marked by hand")
 	expect(t, b.post(p+"/mark-sent", url.Values{}), 409, "")
 
@@ -77,15 +84,16 @@ func TestInvoiceLifecycle(t *testing.T) {
 	notContains(t, r, "Void this invoice", "Mark as sent")
 	expect(t, b.post(p+"/void", url.Values{"reason": {"again"}}), 409, "")
 
-	// A voided number isn't reused; marking a draft sent finalizes it first.
+	// A voided number isn't reused; a draft can't be marked sent before it's finalized.
 	r = b.post("/invoices", invoiceValues(lake.ID, "2026-04-01", "", "fixed|Fee|||100|0"))
 	id2 := idFrom(t, r.location, "/invoices/", "?done=saved")
 	p2 := fmt.Sprintf("/invoices/%d", id2)
-	contains(t, b.get(p2+"/mark-sent"), "Finalize as INV-2026-002 and mark sent")
-	expect(t, b.post(p2+"/mark-sent", url.Values{}), 303, p2+"?done=sent")
+	expect(t, b.post(p2+"/mark-sent", url.Values{}), 409, "")
+	expect(t, b.post(p2+"/finalize", url.Values{}), 303, p2+"?done=finalized#send")
+	expect(t, b.post(p2+"/mark-sent", url.Values{}), 303, p2+"?done=sent#send")
 	inv, _ := e.db.GetInvoice(ctx, id2)
 	if inv.Number != "INV-2026-002" || inv.SentAt == nil || inv.SentMethod != "manual" {
-		t.Errorf("mark-sent draft = %+v", inv)
+		t.Errorf("mark-sent = %+v", inv)
 	}
 	expect(t, b.post(p2+"/void", url.Values{"reason": {"x"}}), 303, p2+"?done=voided")
 
@@ -146,7 +154,7 @@ func TestFinalizeRefused(t *testing.T) {
 func TestLifecycleNeedsSignIn(t *testing.T) {
 	e, _ := signedIn(t)
 	anon := e.browser()
-	for _, p := range []string{"/invoices/1/pdf", "/invoices/1/finalize", "/invoices/1/mark-sent"} {
+	for _, p := range []string{"/invoices/1/pdf", "/invoices/1/finalize"} {
 		if r := anon.get(p); r.status != 303 || !strings.HasPrefix(r.location, "/login") {
 			t.Errorf("GET %s: %d %s", p, r.status, r.location)
 		}
