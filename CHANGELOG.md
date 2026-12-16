@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
 ### Added
 
 - Invoices: create and edit drafts with fixed-price and quantity × rate lines, a discount, notes and terms. Totals, including tax per rate, are worked out on the server when you save.
