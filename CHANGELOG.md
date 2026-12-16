@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 
 - PDF invoices: US Letter, with your logo, business and client details, the lines, per-rate tax, totals, notes, terms and payment instructions. Long invoices continue onto more pages with the table header repeated. When every line is fixed-price the Qty and Rate columns are left out.
