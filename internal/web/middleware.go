@@ -104,7 +104,7 @@ func (s *server) logRequests(next http.Handler) http.Handler {
 // ---------- security headers ----------
 
 const csp = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; " +
-	"frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://mail.google.com"
+	"frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://mail.google.com https://accounts.google.com"
 
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

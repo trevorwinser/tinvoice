@@ -7,6 +7,7 @@
   {{template "settings-nav" .Section}}
   <div>
     {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    {{if and .Form.bcc_self (not .Data.BusinessEmail)}}<div class="alert warning">“BCC myself” is on, but there&#39;s no email in <a href="/settings/business">Settings → Business</a>, so there&#39;s no address to copy you on. Add your email there, or turn BCC off.</div>{{end}}
     <section class="card">
       <h2>Email template</h2>
       <p class="muted">Used to pre-fill the Gmail draft when you send an invoice. You can still edit each email before sending.</p>

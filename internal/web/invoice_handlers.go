@@ -55,6 +55,7 @@ type invoiceFormData struct {
 	DefaultKind string
 	DefaultUnit string
 	DefaultTax  string
+	Units       []string // suggestions for the unit boxes
 }
 
 type invoiceForm struct {
@@ -130,6 +131,7 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 	d := invoiceFormData{ID: id, Clients: opts, Rows: rows, TemplateRow: blankRows(1, st)[0], Currency: cur, Totals: totals,
 		Unsaved:     r.Method == http.MethodPost,
 		DefaultKind: st.DefaultLineKind, DefaultUnit: st.DefaultUnit, DefaultTax: money.PercentInput(st.DefaultTaxBP)}
+	d.Units = store.MergeUnits([]string{st.DefaultUnit}, st.Units)
 	v := view{Nav: "invoices", Form: f.values(), Errors: errs, Data: d}
 	if len(errs) == 0 {
 		v.Flash = flash(r)
@@ -363,6 +365,14 @@ func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id, currentCl
 		s.serverError(w, r, err)
 		return
 	}
+	// New units typed on lines join the list in Settings → Invoicing.
+	var units []string
+	for _, l := range d.Lines {
+		units = append(units, l.Unit)
+	}
+	if err := s.Store.AddUnits(r.Context(), units); err != nil {
+		s.Logger.Warn("saving units list", "err", err)
+	}
 	http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=saved", id), http.StatusSeeOther)
 }
 
@@ -397,8 +407,9 @@ type invoiceViewData struct {
 	Status      invoice.Status
 	Overdue     bool
 	Balance     money.Minor
-	CanMarkSent bool // finalized, not sent, not void
-	CanVoid     bool // finalized, not void, no payments
+	CanMarkSent bool       // finalized, not sent, not void
+	CanVoid     bool       // finalized, not void, no payments
+	Send        *sendPanel // the Gmail checklist; nil unless finalized, unsent and not void
 }
 
 func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
@@ -409,7 +420,8 @@ func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
 	s.renderInvoice(w, r, http.StatusOK, inv, nil, nil)
 }
 
-// renderInvoice shows the invoice page; errs and form carry a rejected void.
+// renderInvoice shows the invoice page; errs and form carry a rejected void
+// or Gmail step, and override the send panel's starting values.
 func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice,
 	errs formErrors, form map[string]string) {
 	v, err := s.invoiceView(r.Context(), inv)
@@ -422,6 +434,18 @@ func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status in
 	d := invoiceViewData{Inv: inv, View: v, Status: st, Overdue: facts.Overdue(s.today()), Balance: facts.Balance(),
 		CanMarkSent: inv.FinalizedAt != nil && inv.SentAt == nil && inv.VoidedAt == nil,
 		CanVoid:     inv.FinalizedAt != nil && inv.VoidedAt == nil && inv.Paid == 0}
+	if d.CanMarkSent {
+		panel, defaults, err := s.sendDefaults(r.Context(), inv, v)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		d.Send = panel
+		for k, val := range form {
+			defaults[k] = val
+		}
+		form = defaults
+	}
 	pv := view{Nav: "invoices", Data: d, Errors: errs, Form: form}
 	if len(errs) == 0 {
 		pv.Flash = flash(r)

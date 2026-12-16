@@ -14,20 +14,22 @@ import (
 //
 //	{YYYY} 4-digit year   {YY} 2-digit year   {MM} 2-digit month
 //	{SEQ}  sequence       {SEQ:n} sequence zero-padded to n digits (1–9)
+//	{CLIENT} the client's code; each client then has its own sequence
 //
 // Years come from the invoice's issue date. Everything else must be
 // letters, digits, '-', '_' or '.', because the number is also the PDF's
 // file name.
 type NumberFormat struct {
-	raw     string
-	parts   []part
-	yearly  bool
-	seqSeen bool
+	raw       string
+	parts     []part
+	yearly    bool
+	perClient bool
+	seqSeen   bool
 }
 
 type part struct {
 	literal string
-	token   string // "", "YYYY", "YY", "MM", "SEQ"
+	token   string // "", "YYYY", "YY", "MM", "SEQ", "CLIENT"
 	pad     int
 }
 
@@ -70,6 +72,11 @@ func ParseNumberFormat(s string) (NumberFormat, error) {
 		switch p.token {
 		case "YYYY", "YY":
 			f.yearly = true
+		case "CLIENT":
+			if f.perClient {
+				return f, errors.New("use {CLIENT} only once")
+			}
+			f.perClient = true
 		case "SEQ":
 			if f.seqSeen {
 				return f, errors.New("use {SEQ} only once")
@@ -87,7 +94,7 @@ func ParseNumberFormat(s string) (NumberFormat, error) {
 
 func parseToken(tok string) (part, error) {
 	switch tok {
-	case "YYYY", "YY", "MM", "SEQ":
+	case "YYYY", "YY", "MM", "SEQ", "CLIENT":
 		return part{token: tok}, nil
 	}
 	if n, ok := strings.CutPrefix(tok, "SEQ:"); ok {
@@ -97,7 +104,7 @@ func parseToken(tok string) (part, error) {
 		}
 		return part{token: "SEQ", pad: pad}, nil
 	}
-	return part{}, fmt.Errorf("{%s} isn't a known token; use {YYYY}, {YY}, {MM}, {SEQ} or {SEQ:n}", tok)
+	return part{}, fmt.Errorf("{%s} isn't a known token; use {CLIENT}, {YYYY}, {YY}, {MM}, {SEQ} or {SEQ:n}", tok)
 }
 
 func literalOK(r rune) bool {
@@ -111,6 +118,10 @@ func (f NumberFormat) String() string { return f.raw }
 // {YYYY} or {YY}).
 func (f NumberFormat) Yearly() bool { return f.yearly }
 
+// PerClient reports whether numbers include the client's code ({CLIENT}),
+// in which case each client has its own sequence.
+func (f NumberFormat) PerClient() bool { return f.perClient }
+
 // Scope is the number_sequences key for an invoice issued on issue: its
 // year when the format is yearly, otherwise 0 (one running sequence).
 func (f NumberFormat) Scope(issue date.Date) int {
@@ -120,8 +131,9 @@ func (f NumberFormat) Scope(issue date.Date) int {
 	return 0
 }
 
-// Format renders the number for sequence value seq and issue date.
-func (f NumberFormat) Format(seq int64, issue date.Date) string {
+// Format renders the number for sequence value seq, issue date and client
+// code (used only by {CLIENT}).
+func (f NumberFormat) Format(seq int64, issue date.Date, clientCode string) string {
 	var b strings.Builder
 	for _, p := range f.parts {
 		switch p.token {
@@ -135,6 +147,8 @@ func (f NumberFormat) Format(seq int64, issue date.Date) string {
 			fmt.Fprintf(&b, "%02d", int(issue.Month()))
 		case "SEQ":
 			fmt.Fprintf(&b, "%0*d", p.pad, seq)
+		case "CLIENT":
+			b.WriteString(clientCode)
 		}
 	}
 	return b.String()

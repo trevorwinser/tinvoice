@@ -206,7 +206,7 @@ func TestSettingsInvoicing(t *testing.T) {
 	if st.DefaultCurrency != "CAD" || st.DefaultTaxBP != 1300 || st.DefaultLineKind != "fixed" || st.DefaultNotes != "Thank you!" {
 		t.Errorf("saved: %+v", st)
 	}
-	if n, _ := e.db.NextSeq(ctx, 2026); n != 15 {
+	if n, _ := e.db.NextSeq(ctx, 0, 2026); n != 15 {
 		t.Errorf("next seq %d", n)
 	}
 	contains(t, b.get("/settings/invoicing"), "INV-2026-015", `value="13"`)
@@ -218,7 +218,7 @@ func TestSettingsInvoicing(t *testing.T) {
 	v := invoicingValues(map[string]string{"next_seq": "3", "default_currency": "CAD"})
 	v.Set("confirm_lower", "1")
 	expect(t, b.post("/settings/invoicing", v), 303, "")
-	if n, _ := e.db.NextSeq(ctx, 2026); n != 3 {
+	if n, _ := e.db.NextSeq(ctx, 0, 2026); n != 3 {
 		t.Errorf("next seq %d", n)
 	}
 
@@ -236,7 +236,7 @@ func TestSettingsInvoicing(t *testing.T) {
 
 	// A format without a year uses the running sequence (scope 0).
 	expect(t, b.post("/settings/invoicing", invoicingValues(map[string]string{"number_format": "{SEQ:4}", "next_seq": "100"})), 303, "")
-	if n, _ := e.db.NextSeq(ctx, 0); n != 100 {
+	if n, _ := e.db.NextSeq(ctx, 0, 0); n != 100 {
 		t.Errorf("scope 0: %d", n)
 	}
 	r = b.get("/settings/invoicing")

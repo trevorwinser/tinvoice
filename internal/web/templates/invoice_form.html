@@ -50,7 +50,7 @@
     <div class="lines" id="lines">
       <div class="line line-head" aria-hidden="true">
         <span>Type</span><span>Description</span><span class="rate-only">Qty</span><span class="rate-only">Unit</span>
-        <span class="num">Rate / amount</span><span class="num">Tax %</span><span class="num">Amount</span><span></span>
+        <span class="num">Rate</span><span class="num">Tax %</span><span class="num">Amount</span><span></span>
       </div>
       {{range $d.Rows}}{{template "line-row" .}}{{end}}
     </div>
@@ -117,6 +117,7 @@
     <button type="submit" name="action" value="save">Save draft</button>
     <a href="{{if $d.ID}}/invoices/{{$d.ID}}{{else}}/invoices{{end}}">Cancel</a>
   </div>
+  <datalist id="unit-options">{{range $d.Units}}<option value="{{.}}"></option>{{end}}</datalist>
 </form>
 {{end}}
 {{end}}
@@ -136,11 +137,11 @@
     {{template "field-error" .Errors.qty}}
   </div>
   <div class="cell rate-only{{if .Errors.unit}} has-error{{end}}">
-    <input type="text" name="line_unit" value="{{.Unit}}" aria-label="Unit" placeholder="Unit">
+    <input type="text" name="line_unit" value="{{.Unit}}" aria-label="Unit" placeholder="Unit" list="unit-options" maxlength="20">
     {{template "field-error" .Errors.unit}}
   </div>
   <div class="cell{{if .Errors.price}} has-error{{end}}">
-    <input type="text" name="line_price" value="{{.Price}}" aria-label="Rate or amount" placeholder="0.00" inputmode="decimal" class="num">
+    <input type="text" name="line_price" value="{{.Price}}" aria-label="Rate" placeholder="0.00" inputmode="decimal" class="num">
     {{template "field-error" .Errors.price}}
   </div>
   <div class="cell{{if .Errors.tax}} has-error{{end}}">

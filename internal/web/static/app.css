@@ -214,6 +214,7 @@ button.link:hover { background: none; color: var(--accent-hover); text-decoratio
 }
 .alert.error { background: var(--danger-bg); color: var(--danger); border-color: #f5c2bd; }
 .alert.success { background: var(--success-bg); color: var(--success); border-color: #b5e3c7; }
+.alert.warning { background: #fff4d6; color: #6b4a00; border-color: #f0d68a; }
 .alert.info { background: var(--info-bg); border-color: #c9dafa; }
 
 /* ---------- definition lists / tables ---------- */
@@ -370,3 +371,16 @@ button.danger:hover { background: #8f1c13; }
   table.stack td { border: none; display: flex; justify-content: space-between; gap: 1rem; text-align: right; }
   table.stack td::before { content: attr(data-label); color: var(--muted); font-weight: 600; text-align: left; }
 }
+
+/* ---------- Gmail send checklist (M8) ---------- */
+.send-panel h2, #send h2 { margin-top: 0; }
+.checklist { list-style: none; padding: 0; margin: 1rem 0 0; }
+.checklist .step { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
+#confirm-form .checklist { margin-top: 0; }
+.checklist .step .hint { flex-basis: 100%; margin: 0 0 0 2rem; }
+.checklist .tick { flex: 0 0 1.25rem; height: 1.25rem; border: 2px solid var(--border); border-radius: 50%; }
+.checklist .step.done .tick { background: var(--success); border-color: var(--success); position: relative; }
+.checklist .step.done .tick::after { content: "✓"; color: #fff; font-size: 0.8rem; font-weight: 700; position: absolute; inset: 0; display: grid; place-items: center; }
+.checklist .step-time { color: var(--muted); font-size: 0.85rem; }
+.checklist label.check { margin: 0; }
+[hidden] { display: none !important; }

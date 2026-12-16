@@ -262,6 +262,7 @@ type invoicingData struct {
 	CurrentNext int64
 	ScopeLabel  string // "for 2026" or ""
 	NeedConfirm bool
+	PerClient   bool // the format has {CLIENT}: next numbers are set per client
 }
 
 func invoicingForm(st store.Settings, next int64) map[string]string {
@@ -273,6 +274,7 @@ func invoicingForm(st store.Settings, next int64) map[string]string {
 		"default_tax":        money.PercentInput(st.DefaultTaxBP),
 		"default_line_kind":  st.DefaultLineKind,
 		"default_unit":       st.DefaultUnit,
+		"units":              strings.Join(st.Units, "\n"),
 		"default_notes":      st.DefaultNotes,
 		"default_footer":     st.DefaultFooter,
 	}
@@ -280,12 +282,18 @@ func invoicingForm(st store.Settings, next int64) map[string]string {
 
 func (s *server) invoicingData(f invoice.NumberFormat, next, current int64) invoicingData {
 	today := s.today()
-	d := invoicingData{NextNumber: f.Format(next, today), CurrentNext: current}
+	d := invoicingData{NextNumber: f.Format(next, today, exampleCode), CurrentNext: current, PerClient: f.PerClient()}
+	if d.PerClient {
+		d.NextNumber = f.Format(1, today, exampleCode)
+	}
 	if f.Yearly() {
 		d.ScopeLabel = fmt.Sprintf(" for %d", today.Year())
 	}
 	return d
 }
+
+// exampleCode stands in for a client's code in previews.
+const exampleCode = "ACME"
 
 func (s *server) today() date.Date { return date.Today(s.Now(), s.Location) }
 
@@ -300,7 +308,7 @@ func (s *server) invoicingPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, fmt.Errorf("stored number format: %w", err))
 		return
 	}
-	next, err := s.Store.NextSeq(r.Context(), f.Scope(s.today()))
+	next, err := s.Store.NextSeq(r.Context(), 0, f.Scope(s.today()))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -350,6 +358,22 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 		e["default_line_kind"] = "Choose fixed price or quantity × rate."
 	}
 	st.DefaultUnit = e.text(r, "default_unit", "Unit", 20)
+	unitsRaw := e.text(r, "units", "Units", 5000)
+	var units []string
+	for _, u := range strings.Split(unitsRaw, "\n") {
+		if u = strings.TrimSpace(u); u == "" {
+			continue
+		}
+		if len([]rune(u)) > 20 {
+			e["units"] = fmt.Sprintf("%q is too long; keep each unit to 20 characters.", u)
+		}
+		units = append(units, u)
+	}
+	if len(units) > store.MaxUnits {
+		e["units"] = fmt.Sprintf("Keep the list to %d units.", store.MaxUnits)
+	}
+	st.Units = store.MergeUnits(nil, units)
+	form["units"] = unitsRaw
 	st.DefaultNotes = e.text(r, "default_notes", "Notes", 2000)
 	st.DefaultFooter = e.text(r, "default_footer", "Footer", 500)
 	form["default_unit"], form["default_notes"], form["default_footer"] = st.DefaultUnit, st.DefaultNotes, st.DefaultFooter
@@ -357,9 +381,13 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 	// The next number: it applies to the current scope of the (new) format.
 	var current int64
 	var data invoicingData
-	if e["number_format"] == "" {
+	if e["number_format"] == "" && f.PerClient() {
+		// Each client counts on its own; their next numbers are on the client pages.
+		delete(e, "next_seq")
+		data = s.invoicingData(f, 1, 1)
+	} else if e["number_format"] == "" {
 		scope := f.Scope(s.today())
-		if current, err = s.Store.NextSeq(ctx, scope); err != nil {
+		if current, err = s.Store.NextSeq(ctx, 0, scope); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
@@ -390,8 +418,8 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if next != current {
-		if err := s.Store.SetNextSeq(ctx, f.Scope(s.today()), next); err != nil {
+	if next != current && !f.PerClient() {
+		if err := s.Store.SetNextSeq(ctx, 0, f.Scope(s.today()), next); err != nil {
 			s.serverError(w, r, err)
 			return
 		}

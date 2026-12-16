@@ -88,7 +88,7 @@ These are left out on purpose. Some may come back later (see §10).
 - **I4.** I can save an invoice as a **draft** and edit it as often as I like.
 - **I5.** I can preview the PDF before sending it. A draft's preview has a "DRAFT" watermark and no invoice number.
 - **I6.** I can duplicate an existing invoice as a new draft.
-- **I7.** An invoice gets its permanent number when it is **finalized**, not when the draft is created, so that no numbers are skipped. Finalizing happens when I start the send flow (E1) or mark the invoice sent (E3).
+- **I7.** An invoice gets its permanent number when it is **finalized**, not when the draft is created, so that no numbers are skipped. Finalizing is its own step, done before sending through the checklist (E1) or marking the invoice sent (E3).
 
   **Example (I7): numbering.** The format is `INV-{YYYY}-{SEQ:3}`, and it's the first invoice of 2026.
 

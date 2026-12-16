@@ -14,6 +14,7 @@ import (
 type Client struct {
 	ID             int64
 	Name           string
+	Code           string // short unique code for {CLIENT} in invoice numbers; "" for none
 	ContactName    string
 	Emails         []string
 	BillingAddress string
@@ -30,18 +31,19 @@ type Client struct {
 func (c Client) Archived() bool { return c.ArchivedAt != nil }
 
 const clientCols = `id, name, contact_name, emails, billing_address, tax_id, notes,
-  currency, terms_days, archived_at, created_at, updated_at`
+  currency, terms_days, archived_at, created_at, updated_at, code`
 
 func scanClient(row interface{ Scan(...any) error }) (Client, error) {
 	var c Client
 	var emails, created, updated string
-	var currency, archived sql.NullString
+	var currency, archived, code sql.NullString
 	var terms sql.NullInt64
 	err := row.Scan(&c.ID, &c.Name, &c.ContactName, &emails, &c.BillingAddress, &c.TaxID,
-		&c.Notes, &currency, &terms, &archived, &created, &updated)
+		&c.Notes, &currency, &terms, &archived, &created, &updated, &code)
 	if err != nil {
 		return c, err
 	}
+	c.Code = code.String
 	if err := json.Unmarshal([]byte(emails), &c.Emails); err != nil {
 		return c, fmt.Errorf("client %d emails: %w", c.ID, err)
 	}
@@ -73,14 +75,17 @@ func clientArgs(c Client) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var currency, terms any
+	var currency, terms, code any
 	if c.Currency != "" {
 		currency = c.Currency
 	}
 	if c.TermsDays != nil {
 		terms = *c.TermsDays
 	}
-	return []any{c.Name, c.ContactName, string(emails), c.BillingAddress, c.TaxID, c.Notes, currency, terms}, nil
+	if c.Code != "" {
+		code = strings.ToUpper(c.Code)
+	}
+	return []any{c.Name, c.ContactName, string(emails), c.BillingAddress, c.TaxID, c.Notes, currency, terms, code}, nil
 }
 
 // CreateClient inserts a client and returns it with its ID.
@@ -91,10 +96,10 @@ func (db *DB) CreateClient(ctx context.Context, c Client, now time.Time) (Client
 	}
 	args = append(args, ts(now), ts(now))
 	res, err := db.W.ExecContext(ctx, `INSERT INTO clients
-  (name, contact_name, emails, billing_address, tax_id, notes, currency, terms_days, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...)
+  (name, contact_name, emails, billing_address, tax_id, notes, currency, terms_days, code, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...)
 	if err != nil {
-		return c, fmt.Errorf("create client: %w", err)
+		return c, codeErr(fmt.Errorf("create client: %w", err))
 	}
 	id, _ := res.LastInsertId()
 	return db.GetClient(ctx, id)
@@ -107,14 +112,59 @@ func (db *DB) UpdateClient(ctx context.Context, c Client, now time.Time) error {
 		return err
 	}
 	args = append(args, ts(now), c.ID)
-	res, err := db.W.ExecContext(ctx, `UPDATE clients SET
+	tx, err := db.W.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// A code that's already in issued numbers stays, so numbers never
+	// change meaning and a freed code can't be reused into a clash.
+	var old sql.NullString
+	var issued int
+	err = tx.QueryRowContext(ctx, `SELECT code, (SELECT count(*) FROM invoices
+  WHERE client_id = clients.id AND finalized_at IS NOT NULL) FROM clients WHERE id = ?`, c.ID).Scan(&old, &issued)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if old.Valid && issued > 0 && !strings.EqualFold(old.String, c.Code) {
+		return ErrCodeLocked
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE clients SET
   name = ?, contact_name = ?, emails = ?, billing_address = ?, tax_id = ?, notes = ?,
-  currency = ?, terms_days = ?, updated_at = ?
+  currency = ?, terms_days = ?, code = ?, updated_at = ?
 WHERE id = ?`, args...)
 	if err != nil {
-		return fmt.Errorf("update client: %w", err)
+		return codeErr(fmt.Errorf("update client: %w", err))
 	}
-	return oneRow(res)
+	if err := oneRow(res); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ClientHasIssued reports whether a client has finalized invoices, which
+// locks its code.
+func (db *DB) ClientHasIssued(ctx context.Context, id int64) (bool, error) {
+	var n int
+	err := db.R.QueryRowContext(ctx, "SELECT count(*) FROM invoices WHERE client_id = ? AND finalized_at IS NOT NULL", id).Scan(&n)
+	return n > 0, err
+}
+
+// Client code errors. Their text is shown to the user.
+var (
+	ErrCodeTaken  = errors.New("another client already uses this code")
+	ErrCodeLocked = errors.New("this client's code is in issued invoice numbers, so it can't be changed")
+)
+
+// codeErr turns the unique index on clients.code into ErrCodeTaken.
+func codeErr(err error) error {
+	if err != nil && strings.Contains(err.Error(), "clients.code") {
+		return ErrCodeTaken
+	}
+	return err
 }
 
 // SetClientArchived archives (hides from lists and pickers) or restores a

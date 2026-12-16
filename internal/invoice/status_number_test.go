@@ -112,14 +112,14 @@ func TestOverdueNeedsBalanceAndSent(t *testing.T) {
 }
 
 func TestNumberFormatParse(t *testing.T) {
-	for _, ok := range []string{"INV-{YYYY}-{SEQ:3}", "{SEQ}", "A{YY}{MM}.{SEQ:5}", "inv_{SEQ:1}"} {
+	for _, ok := range []string{"INV-{YYYY}-{SEQ:3}", "{SEQ}", "A{YY}{MM}.{SEQ:5}", "inv_{SEQ:1}", "{CLIENT}-{YYYY}-{SEQ:3}"} {
 		if _, err := ParseNumberFormat(ok); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
 	for _, bad := range []string{
 		"", "INV-{YYYY}", "INV-{SEQ}-{SEQ}", "INV {SEQ}", "INV/{SEQ}", "{SEQ:0}", "{SEQ:10}", "{SEQ:x}",
-		"{YEAR}-{SEQ}", "INV-{SEQ", "INV-}{SEQ}", "ÄNV-{SEQ}", "INV-{SEQ}-0123456789012345678901234567890",
+		"{YEAR}-{SEQ}", "INV-{SEQ", "{CLIENT}{CLIENT}-{SEQ}", "INV-}{SEQ}", "ÄNV-{SEQ}", "INV-{SEQ}-0123456789012345678901234567890",
 	} {
 		if _, err := ParseNumberFormat(bad); err == nil {
 			t.Errorf("%q accepted", bad)
@@ -139,12 +139,12 @@ func TestNumberFormatRender(t *testing.T) {
 		{1000, "2026-12-20", "INV-2026-1000"}, // padding is a minimum, not a limit
 	}
 	for _, c := range cases {
-		if got := f.Format(c.seq, d(c.issue)); got != c.want {
+		if got := f.Format(c.seq, d(c.issue), ""); got != c.want {
 			t.Errorf("Format(%d, %s) = %q, want %q", c.seq, c.issue, got, c.want)
 		}
 	}
 	g, _ := ParseNumberFormat("{YY}{MM}-{SEQ}")
-	if got := g.Format(7, d("2027-03-05")); got != "2703-7" {
+	if got := g.Format(7, d("2027-03-05"), ""); got != "2703-7" {
 		t.Errorf("YY/MM: %q", got)
 	}
 }
@@ -158,8 +158,15 @@ func TestNumberScope(t *testing.T) {
 		t.Error("yearly scope")
 	}
 	// Issued 2026-12-30 but finalized 2027-01-04: still a 2026 number.
-	if got := yearly.Format(15, d("2026-12-30")); got != "INV-2026-015" {
+	if got := yearly.Format(15, d("2026-12-30"), ""); got != "INV-2026-015" {
 		t.Errorf("got %q", got)
+	}
+	perClient, _ := ParseNumberFormat("{CLIENT}-{YYYY}-{SEQ:3}")
+	if !perClient.PerClient() || yearly.PerClient() {
+		t.Error("PerClient")
+	}
+	if got := perClient.Format(1, d("2026-03-01"), "ACME"); got != "ACME-2026-001" {
+		t.Errorf("client code: %q", got)
 	}
 	running, _ := ParseNumberFormat("INV-{MM}-{SEQ}")
 	if running.Yearly() || running.Scope(d("2026-12-30")) != 0 {

@@ -1,9 +1,12 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,7 +52,15 @@ type clientFormData struct {
 	ID              int64 // 0 for a new client
 	DefaultCurrency string
 	DefaultTerms    int
+	PerClient       bool   // the number format has {CLIENT}: a code is required
+	CodeLocked      bool   // the code is in issued invoice numbers
+	NextNumber      string // preview of the client's next invoice number (edit, per-client)
+	ScopeLabel      string // " for 2026" or ""
+	NeedConfirm     bool   // the next number was lowered
 }
+
+// clientCodeRe is a client code: 2–10 letters or digits (stored uppercase).
+var clientCodeRe = regexp.MustCompile(`^[A-Z0-9]{2,10}$`)
 
 func clientForm(c store.Client) map[string]string {
 	f := map[string]string{
@@ -61,6 +72,7 @@ func clientForm(c store.Client) map[string]string {
 		"notes":           c.Notes,
 		"currency":        c.Currency,
 		"terms_days":      "",
+		"code":            c.Code,
 	}
 	if c.TermsDays != nil {
 		f["terms_days"] = strconv.Itoa(*c.TermsDays)
@@ -69,22 +81,90 @@ func clientForm(c store.Client) map[string]string {
 }
 
 func (s *server) renderClientForm(w http.ResponseWriter, r *http.Request, status int, id int64, form map[string]string, errs formErrors) {
-	st, err := s.Store.GetSettings(r.Context())
+	d, err := s.clientFormData(r.Context(), id, form["code"], form["next_seq"])
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, status, "client_form", view{Nav: "clients", Form: form, Errors: errs,
-		Data: clientFormData{ID: id, DefaultCurrency: st.DefaultCurrency, DefaultTerms: st.DefaultTermsDays}})
+	d.NeedConfirm = errs["next_seq"] != "" && strings.Contains(errs["next_seq"], "lower")
+	if _, ok := form["next_seq"]; !ok && d.PerClient && id != 0 {
+		next, err := s.Store.NextSeq(r.Context(), id, s.numberScope(r.Context()))
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		form["next_seq"] = strconv.FormatInt(next, 10)
+		d.NextNumber = s.clientNumber(r.Context(), form["code"], next)
+	}
+	s.render(w, r, status, "client_form", view{Nav: "clients", Form: form, Errors: errs, Data: d})
+}
+
+// clientFormData works out the numbering parts of the client form.
+func (s *server) clientFormData(ctx context.Context, id int64, code, next string) (clientFormData, error) {
+	st, err := s.Store.GetSettings(ctx)
+	if err != nil {
+		return clientFormData{}, err
+	}
+	d := clientFormData{ID: id, DefaultCurrency: st.DefaultCurrency, DefaultTerms: st.DefaultTermsDays}
+	f, err := invoice.ParseNumberFormat(st.NumberFormat)
+	if err != nil {
+		return d, err
+	}
+	d.PerClient = f.PerClient()
+	if f.Yearly() {
+		d.ScopeLabel = fmt.Sprintf(" for %d", s.today().Year())
+	}
+	if id != 0 {
+		if d.CodeLocked, err = s.Store.ClientHasIssued(ctx, id); err != nil {
+			return d, err
+		}
+	}
+	if n, err := strconv.ParseInt(next, 10, 64); err == nil && n > 0 {
+		d.NextNumber = s.clientNumber(ctx, code, n)
+	}
+	return d, nil
+}
+
+// numberScope is today's numbering scope (the year, or 0) for the current format.
+func (s *server) numberScope(ctx context.Context) int {
+	st, err := s.Store.GetSettings(ctx)
+	if err != nil {
+		return 0
+	}
+	f, err := invoice.ParseNumberFormat(st.NumberFormat)
+	if err != nil {
+		return 0
+	}
+	return f.Scope(s.today())
+}
+
+// clientNumber previews number n for a client code, issued today.
+func (s *server) clientNumber(ctx context.Context, code string, n int64) string {
+	st, err := s.Store.GetSettings(ctx)
+	if err != nil {
+		return ""
+	}
+	f, err := invoice.ParseNumberFormat(st.NumberFormat)
+	if err != nil || code == "" {
+		return ""
+	}
+	return f.Format(n, s.today(), code)
 }
 
 // parseClient reads and checks the client form (PRD C1, C3).
-func parseClient(r *http.Request) (store.Client, map[string]string, formErrors) {
+func parseClient(r *http.Request, perClient bool) (store.Client, map[string]string, formErrors) {
 	e := formErrors{}
 	var c store.Client
 	c.Name = e.text(r, "name", "Name", 200)
 	if c.Name == "" && e["name"] == "" {
 		e["name"] = "Enter the client's name."
+	}
+	c.Code = strings.ToUpper(strings.TrimSpace(r.PostFormValue("code")))
+	switch {
+	case c.Code == "" && perClient:
+		e["code"] = "Give this client a code; your invoice numbers include it."
+	case c.Code != "" && !clientCodeRe.MatchString(c.Code):
+		e["code"] = "Use 2 to 10 letters or digits, like ACME or TIM."
 	}
 	c.ContactName = e.text(r, "contact_name", "Contact name", 200)
 	emailsRaw := e.text(r, "emails", "Emails", 5000)
@@ -119,6 +199,9 @@ func parseClient(r *http.Request) (store.Client, map[string]string, formErrors) 
 
 	form := clientForm(c)
 	form["name"], form["emails"], form["currency"], form["terms_days"] = c.Name, emailsRaw, currency, terms
+	if next, ok := r.PostForm["next_seq"]; ok {
+		form["next_seq"] = strings.TrimSpace(next[0])
+	}
 	return c, form, e
 }
 
@@ -126,13 +209,33 @@ func (s *server) clientNew(w http.ResponseWriter, r *http.Request) {
 	s.renderClientForm(w, r, http.StatusOK, 0, clientForm(store.Client{}), nil)
 }
 
+// perClientNumbers reports whether the number format has {CLIENT}.
+func (s *server) perClientNumbers(ctx context.Context) (bool, error) {
+	st, err := s.Store.GetSettings(ctx)
+	if err != nil {
+		return false, err
+	}
+	f, err := invoice.ParseNumberFormat(st.NumberFormat)
+	return f.PerClient(), err
+}
+
 func (s *server) clientCreate(w http.ResponseWriter, r *http.Request) {
-	c, form, e := parseClient(r)
+	perClient, err := s.perClientNumbers(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	r.ParseForm()
+	c, form, e := parseClient(r, perClient)
 	if len(e) > 0 {
 		s.renderClientForm(w, r, http.StatusUnprocessableEntity, 0, form, e)
 		return
 	}
-	c, err := s.Store.CreateClient(r.Context(), c, s.Now())
+	c, err = s.Store.CreateClient(r.Context(), c, s.Now())
+	if errors.Is(err, store.ErrCodeTaken) {
+		s.renderClientForm(w, r, http.StatusUnprocessableEntity, 0, form, formErrors{"code": "Another client already uses this code."})
+		return
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -233,15 +336,68 @@ func (s *server) clientUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, form, e := parseClient(r)
+	ctx := r.Context()
+	perClient, err := s.perClientNumbers(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	r.ParseForm()
+	c, form, e := parseClient(r, perClient)
+	c.ID = old.ID
+
+	// The client's next number, with the same care as Settings → Invoicing.
+	var next, current int64
+	if perClient && e["code"] == "" {
+		scope := s.numberScope(ctx)
+		if current, err = s.Store.NextSeq(ctx, c.ID, scope); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		next = current
+		if raw, ok := form["next_seq"]; ok {
+			n, err := strconv.ParseInt(raw, 10, 64)
+			switch {
+			case err != nil || n < 1 || n > 999_999_999:
+				e["next_seq"] = "Enter a whole number, 1 or more."
+			default:
+				next = n
+				if used, err := s.Store.InvoiceNumberUsed(ctx, s.clientNumber(ctx, c.Code, n)); err != nil {
+					s.serverError(w, r, err)
+					return
+				} else if used {
+					e["next_seq"] = fmt.Sprintf("%s is already used by an invoice. Choose a higher number.", s.clientNumber(ctx, c.Code, n))
+				} else if n < current && r.PostFormValue("confirm_lower") != "1" {
+					e["next_seq"] = fmt.Sprintf("This is lower than the current next number (%d), so later invoices may run into numbers already issued. Tick the box below to confirm.", current)
+				}
+			}
+		}
+	}
 	if len(e) > 0 {
 		s.renderClientForm(w, r, http.StatusUnprocessableEntity, old.ID, form, e)
 		return
 	}
-	c.ID = old.ID
-	if err := s.Store.UpdateClient(r.Context(), c, s.Now()); err != nil {
+	err = s.Store.UpdateClient(ctx, c, s.Now())
+	switch {
+	case errors.Is(err, store.ErrCodeTaken):
+		e["code"] = "Another client already uses this code."
+	case errors.Is(err, store.ErrCodeLocked):
+		e["code"] = "This code is in issued invoice numbers, so it can't change."
+		form["code"] = old.Code
+	case err != nil:
 		s.serverError(w, r, err)
 		return
+	}
+	if len(e) > 0 {
+		s.renderClientForm(w, r, http.StatusUnprocessableEntity, old.ID, form, e)
+		return
+	}
+	if perClient && next != current {
+		if err := s.Store.SetNextSeq(ctx, c.ID, s.numberScope(ctx), next); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		s.Logger.Info("client's next invoice number changed", "client", c.ID, "from", current, "to", next)
 	}
 	http.Redirect(w, r, "/clients/"+strconv.FormatInt(c.ID, 10)+"?done=saved", http.StatusSeeOther)
 }

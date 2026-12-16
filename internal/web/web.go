@@ -124,9 +124,9 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /invoices/{id}/pdf", s.authed(s.invoicePDF))
 	mux.Handle("GET /invoices/{id}/finalize", s.authed(s.finalizeConfirm))
 	mux.Handle("POST /invoices/{id}/finalize", s.authed(s.invoiceFinalize))
-	mux.Handle("GET /invoices/{id}/mark-sent", s.authed(s.markSentConfirm))
-	mux.Handle("POST /invoices/{id}/mark-sent", s.authed(s.invoiceMarkSent))
 	mux.Handle("POST /invoices/{id}/void", s.authed(s.invoiceVoid))
+	mux.Handle("POST /invoices/{id}/send/compose", s.authed(s.sendCompose))
+	mux.Handle("POST /invoices/{id}/send/confirm", s.authed(s.sendConfirm))
 
 	mux.HandleFunc("/", s.notFound)
 
@@ -177,10 +177,14 @@ func (s *server) parsePages() map[string]*template.Template {
 			}
 			return money.Format(m, c)
 		},
-		"input": money.Input,
-		"qty":   money.FormatQuantity,
-		"pct":   money.FormatPercent,
-		"add":   func(a, b int) int { return a + b },
+		"input":       money.Input,
+		"qty":         money.FormatQuantity,
+		"pct":         money.FormatPercent,
+		"add":         func(a, b int) int { return a + b },
+		"join":        strings.Join,
+		"exampleCode": func() string { return exampleCode },
+		// datetime shows a moment as local YYYY-MM-DD HH:MM (PRD §11.2).
+		"datetime": func(t time.Time) string { return t.In(s.Location).Format("2006-01-02 15:04") },
 	}
 	files, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
