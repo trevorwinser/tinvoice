@@ -1,0 +1,72 @@
+{{define "title"}}Business settings{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  {{template "settings-nav" .Section}}
+  <div>
+    {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    <section class="card">
+      <h2>Business</h2>
+      <p class="muted">Shown at the top of every invoice.</p>
+      <form method="post" action="/settings/business" class="form-narrow" novalidate>
+        <div class="field{{if .Errors.business_name}} has-error{{end}}">
+          <label for="business_name">Business name</label>
+          <input type="text" id="business_name" name="business_name" value="{{.Form.business_name}}" autocomplete="organization">
+          {{template "field-error" .Errors.business_name}}
+        </div>
+        <div class="field{{if .Errors.business_address}} has-error{{end}}">
+          <label for="business_address">Address</label>
+          <textarea id="business_address" name="business_address" rows="3" autocomplete="street-address">{{.Form.business_address}}</textarea>
+          {{template "field-error" .Errors.business_address}}
+        </div>
+        <div class="field{{if .Errors.business_email}} has-error{{end}}">
+          <label for="business_email">Email</label>
+          <input type="email" id="business_email" name="business_email" value="{{.Form.business_email}}" autocomplete="email">
+          <span class="hint">Printed on invoices, and used for "BCC myself" when sending.</span>
+          {{template "field-error" .Errors.business_email}}
+        </div>
+        <div class="field{{if .Errors.business_phone}} has-error{{end}}">
+          <label for="business_phone">Phone</label>
+          <input type="text" id="business_phone" name="business_phone" value="{{.Form.business_phone}}" autocomplete="tel">
+          {{template "field-error" .Errors.business_phone}}
+        </div>
+        <div class="field{{if .Errors.business_tax_id}} has-error{{end}}">
+          <label for="business_tax_id">Tax / VAT ID</label>
+          <input type="text" id="business_tax_id" name="business_tax_id" value="{{.Form.business_tax_id}}">
+          {{template "field-error" .Errors.business_tax_id}}
+        </div>
+        <div class="field{{if .Errors.payment_instructions}} has-error{{end}}">
+          <label for="payment_instructions">Payment instructions</label>
+          <textarea id="payment_instructions" name="payment_instructions" rows="4">{{.Form.payment_instructions}}</textarea>
+          <span class="hint">Bank details and accepted payment methods, printed near the bottom of each invoice.</span>
+          {{template "field-error" .Errors.payment_instructions}}
+        </div>
+        <div class="actions"><button type="submit">Save</button></div>
+      </form>
+    </section>
+
+    <section class="card" id="logo">
+      <h2>Logo</h2>
+      {{with .Errors.logo}}<div class="alert error">{{.}}</div>{{end}}
+      {{if .Data.HasLogo}}
+        <div class="logo-preview"><img src="{{.Data.LogoURL}}" alt="Your logo"></div>
+        <form method="post" action="/settings/logo/delete" class="inline">
+          <button type="submit" class="secondary">Remove logo</button>
+        </form>
+      {{else}}
+        <p class="muted">No logo yet. Invoices show your business name instead.</p>
+      {{end}}
+      <form method="post" action="/settings/logo" enctype="multipart/form-data" class="form-narrow">
+        <div class="field">
+          <label for="logo-file">{{if .Data.HasLogo}}Replace logo{{else}}Upload a logo{{end}}</label>
+          <input type="file" id="logo-file" name="logo" accept="image/png,image/jpeg" required>
+          <span class="hint">PNG or JPEG, up to 1 MB. It's scaled to fit about 60 × 25 mm on the invoice; a wide logo with a transparent background looks best.</span>
+        </div>
+        <div class="actions"><button type="submit">Upload</button></div>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}

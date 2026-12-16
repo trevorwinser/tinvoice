@@ -26,6 +26,18 @@ func flash(r *http.Request) string {
 		return "Password changed. Any other signed-in browsers were signed out."
 	case "signedout":
 		return "You've signed out."
+	case "saved":
+		return "Saved."
+	case "logo":
+		return "Logo updated."
+	case "logoremoved":
+		return "Logo removed."
+	case "created":
+		return "Client added."
+	case "archived":
+		return "Client archived. It's hidden from lists and pickers, and its invoices are kept."
+	case "restored":
+		return "Client restored."
 	}
 	return ""
 }
@@ -206,7 +218,7 @@ func humanWait(d time.Duration) string {
 // ---------- account settings ----------
 
 func (s *server) accountPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "settings_account", view{Nav: "settings", Flash: flash(r)})
+	s.render(w, r, http.StatusOK, "settings_account", view{Nav: "settings", Section: "account", Flash: flash(r)})
 }
 
 func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +236,7 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		errs["confirm"] = "The passwords don't match."
 	}
 	if len(errs) > 0 {
-		s.render(w, r, http.StatusUnprocessableEntity, "settings_account", view{Nav: "settings", Errors: errs})
+		s.render(w, r, http.StatusUnprocessableEntity, "settings_account", view{Nav: "settings", Section: "account", Errors: errs})
 		return
 	}
 

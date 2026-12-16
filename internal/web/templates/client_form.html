@@ -1,0 +1,79 @@
+{{define "title"}}{{if .Data.ID}}Edit client{{else}}New client{{end}}{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>{{if .Data.ID}}Edit client{{else}}New client{{end}}</h1>
+</div>
+{{if .Errors}}<div class="alert error">Nothing was saved. Fix the highlighted fields and try again.</div>{{end}}
+<form method="post" action="{{if .Data.ID}}/clients/{{.Data.ID}}{{else}}/clients{{end}}" novalidate>
+  <section class="card">
+    <div class="form-narrow">
+      <div class="field{{if .Errors.name}} has-error{{end}}">
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" value="{{.Form.name}}" required autofocus>
+        <span class="hint">The company or person you bill.</span>
+        {{template "field-error" .Errors.name}}
+      </div>
+      <div class="field{{if .Errors.contact_name}} has-error{{end}}">
+        <label for="contact_name">Contact person</label>
+        <input type="text" id="contact_name" name="contact_name" value="{{.Form.contact_name}}">
+        <span class="hint">Used to greet them in emails ("Hi Sam,").</span>
+        {{template "field-error" .Errors.contact_name}}
+      </div>
+      <div class="field{{if .Errors.emails}} has-error{{end}}">
+        <label for="emails">Email addresses</label>
+        <textarea id="emails" name="emails" rows="3" spellcheck="false">{{.Form.emails}}</textarea>
+        <span class="hint">One per line. All of them are filled in as recipients when you send an invoice.</span>
+        {{template "field-error" .Errors.emails}}
+      </div>
+      <div class="field{{if .Errors.billing_address}} has-error{{end}}">
+        <label for="billing_address">Billing address</label>
+        <textarea id="billing_address" name="billing_address" rows="3">{{.Form.billing_address}}</textarea>
+        {{template "field-error" .Errors.billing_address}}
+      </div>
+      <div class="field{{if .Errors.tax_id}} has-error{{end}}">
+        <label for="tax_id">Tax / VAT ID</label>
+        <input type="text" id="tax_id" name="tax_id" value="{{.Form.tax_id}}">
+        {{template "field-error" .Errors.tax_id}}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Billing overrides</h2>
+    <p class="muted">Leave these on the default unless this client is billed differently.</p>
+    <div class="form-narrow">
+      <div class="field{{if .Errors.currency}} has-error{{end}}">
+        <label for="currency">Currency</label>
+        <select id="currency" name="currency">
+          {{$cur := .Form.currency}}
+          <option value=""{{if not $cur}} selected{{end}}>Default ({{.Data.DefaultCurrency}})</option>
+          {{range currencies}}<option value="{{.Code}}"{{if eq .Code $cur}} selected{{end}}>{{.Code}} — {{.Name}}</option>{{end}}
+        </select>
+        {{template "field-error" .Errors.currency}}
+      </div>
+      <div class="field{{if .Errors.terms_days}} has-error{{end}}">
+        <label for="terms_days">Payment terms (days)</label>
+        <input type="number" id="terms_days" name="terms_days" value="{{.Form.terms_days}}" min="0" max="365" inputmode="numeric" placeholder="Default ({{.Data.DefaultTerms}})">
+        <span class="hint">Leave blank to use your default of {{.Data.DefaultTerms}} days.</span>
+        {{template "field-error" .Errors.terms_days}}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="form-narrow">
+      <div class="field{{if .Errors.notes}} has-error{{end}}">
+        <label for="notes">Private notes</label>
+        <textarea id="notes" name="notes" rows="3">{{.Form.notes}}</textarea>
+        <span class="hint">Only you see these; they're never printed on invoices.</span>
+        {{template "field-error" .Errors.notes}}
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="submit">{{if .Data.ID}}Save changes{{else}}Add client{{end}}</button>
+    <a href="{{if .Data.ID}}/clients/{{.Data.ID}}{{else}}/clients{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}

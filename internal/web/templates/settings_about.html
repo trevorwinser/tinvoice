@@ -1,0 +1,21 @@
+{{define "title"}}About{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  {{template "settings-nav" .Section}}
+  <div>
+    <section class="card">
+      <h2>About tinvoice</h2>
+      <dl class="details">
+        <dt>Version</dt><dd class="mono">{{.Data.Version}}</dd>
+        <dt>Time zone</dt><dd>{{.Data.TimeZone}} <span class="muted">(now {{.Data.Now}})</span></dd>
+        <dt>Data folder</dt><dd class="mono">{{.Data.DataDir}}</dd>
+      </dl>
+      <p class="muted">The time zone decides when "today" starts, for issue dates and overdue invoices. Change it with the <code>TZ</code> setting in the app's configuration.</p>
+      <p><a href="https://github.com/trevorwinser/tinvoice/releases" rel="noopener noreferrer">Release notes</a></p>
+    </section>
+  </div>
+</div>
+{{end}}

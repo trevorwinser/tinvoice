@@ -52,6 +52,7 @@ body=$(curl -fsS "http://127.0.0.1:${port}/healthz") || fail "GET /healthz faile
 version=$(docker run --rm "$image" version)
 echo "version: $version"
 
-docker logs "$name" 2>&1 | grep -q '"msg":"database ready"' || fail "no 'database ready' log line"
+logs=$(docker logs "$name" 2>&1)
+grep -q '"msg":"database ready"' <<<"$logs" || fail "no 'database ready' log line"
 
 echo "PASS: $image"

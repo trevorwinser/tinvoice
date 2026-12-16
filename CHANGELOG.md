@@ -8,6 +8,11 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ### Added
 
+- Settings → Business: your name, address, email, phone, tax ID and payment instructions, plus a logo (PNG or JPEG, up to 1 MB).
+- Settings → Invoicing: number format with a preview of the next number, the next number itself (to continue numbering from another app), and defaults for currency, payment terms, tax rate, line type, unit, notes and footer.
+- Settings → Email: the subject and body used to pre-fill Gmail, with a preview. Typos in placeholders are caught when saving.
+- Settings → About: version, time zone and data folder.
+- Clients: list with search, add, edit, archive and restore. Each client can have several email addresses and its own currency and payment terms.
 - Domain core, not yet visible in the app: exact money arithmetic, invoice totals with shared discounts and per-rate tax, derived invoice status and overdue rules, invoice number formats, and the Gmail compose link and email templates.
 
 ## [0.2.0] - 2026-12-15

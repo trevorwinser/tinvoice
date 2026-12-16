@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/trevorwinser/tinvoice/internal/auth"
+	"github.com/trevorwinser/tinvoice/internal/money"
 	"github.com/trevorwinser/tinvoice/internal/store"
 )
 
@@ -34,6 +35,8 @@ type Deps struct {
 	SecureCookie   bool
 	SessionTTL     time.Duration
 	Location       *time.Location
+	DataDir        string // shown on Settings → About
+	UploadsDir     string // where the logo is stored
 	Limiter        *auth.Limiter
 	PasswordParams auth.Params
 	Now            func() time.Time
@@ -86,10 +89,28 @@ func (s *server) routes() http.Handler {
 	// Signed in.
 	mux.Handle("GET /{$}", s.authed(s.home))
 	mux.Handle("GET /settings", s.authed(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/settings/account", http.StatusSeeOther)
+		http.Redirect(w, r, "/settings/business", http.StatusSeeOther)
 	}))
+	mux.Handle("GET /settings/business", s.authed(s.businessPage))
+	mux.Handle("POST /settings/business", s.authed(s.saveBusiness))
+	mux.Handle("GET /settings/logo", s.authed(s.serveLogo))
+	mux.Handle("POST /settings/logo", s.authed(s.uploadLogo))
+	mux.Handle("POST /settings/logo/delete", s.authed(s.deleteLogo))
+	mux.Handle("GET /settings/invoicing", s.authed(s.invoicingPage))
+	mux.Handle("POST /settings/invoicing", s.authed(s.saveInvoicing))
+	mux.Handle("GET /settings/email", s.authed(s.emailPage))
+	mux.Handle("POST /settings/email", s.authed(s.saveEmail))
+	mux.Handle("GET /settings/about", s.authed(s.aboutPage))
 	mux.Handle("GET /settings/account", s.authed(s.accountPage))
 	mux.Handle("POST /settings/account/password", s.authed(s.changePassword))
+
+	mux.Handle("GET /clients", s.authed(s.clientsList))
+	mux.Handle("GET /clients/new", s.authed(s.clientNew))
+	mux.Handle("POST /clients", s.authed(s.clientCreate))
+	mux.Handle("GET /clients/{id}", s.authed(s.clientShow))
+	mux.Handle("GET /clients/{id}/edit", s.authed(s.clientEdit))
+	mux.Handle("POST /clients/{id}", s.authed(s.clientUpdate))
+	mux.Handle("POST /clients/{id}/archive", s.authed(s.clientArchive))
 
 	mux.HandleFunc("/", s.notFound)
 
@@ -119,6 +140,7 @@ type view struct {
 	User    *store.User
 	Version string
 	Nav     string
+	Section string // settings sub-page
 	Flash   string
 	Form    map[string]string
 	Errors  map[string]string
@@ -127,8 +149,10 @@ type view struct {
 
 func (s *server) parsePages() map[string]*template.Template {
 	funcs := template.FuncMap{
-		"asset": s.assetURL,
-		"date":  func(t time.Time) string { return t.In(s.Location).Format("2006-01-02") },
+		"asset":      s.assetURL,
+		"date":       func(t time.Time) string { return t.In(s.Location).Format("2006-01-02") },
+		"currencies": money.Currencies,
+		"terms":      func(days *int) string { return netTerms(*days) },
 	}
 	files, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {

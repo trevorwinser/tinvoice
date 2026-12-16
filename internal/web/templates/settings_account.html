@@ -4,9 +4,7 @@
   <h1>Settings</h1>
 </div>
 <div class="settings">
-  <nav class="settings-nav" aria-label="Settings sections">
-    <a href="/settings/account" aria-current="page">Account</a>
-  </nav>
+  {{template "settings-nav" .Section}}
   <div>
     {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
     <section class="card">

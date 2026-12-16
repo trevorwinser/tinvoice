@@ -7,6 +7,12 @@
 <div class="card">
   <h2>Welcome, {{.User.Username}}</h2>
   <p>tinvoice is set up and you're signed in.</p>
-  <p class="muted">Clients and invoices arrive in the next releases. Meanwhile, your account settings are under <a href="/settings">Settings</a>.</p>
+  <p>To get ready for your first invoice:</p>
+  <ol>
+    <li>Fill in your business details and logo under <a href="/settings/business">Settings → Business</a>.</li>
+    <li>Check the invoice defaults (number format, currency, terms, tax) under <a href="/settings/invoicing">Settings → Invoicing</a>.</li>
+    <li>Add your <a href="/clients">clients</a>.</li>
+  </ol>
+  <p class="muted">Invoices arrive in the next release.</p>
 </div>
 {{end}}

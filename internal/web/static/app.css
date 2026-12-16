@@ -229,6 +229,42 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .empty { text-align: center; color: var(--muted); padding: 2.5rem 1rem; }
 
+/* ---------- M5: settings, clients ---------- */
+
+code { font-family: var(--mono); font-size: 0.9em; background: var(--bg); border-radius: 4px; padding: 0.05rem 0.3rem; }
+
+fieldset { border: none; padding: 0; margin: 0 0 1rem; min-width: 0; }
+legend { font-weight: 600; padding: 0; margin-bottom: 0.3rem; }
+label.check { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; margin: 0.35rem 0 0; cursor: pointer; }
+label.check input { width: auto; margin: 0; }
+input[type="search"] { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.55rem 0.7rem; }
+input[type="file"] { font: inherit; max-width: 100%; }
+
+form.inline { display: inline; margin: 0; }
+.actions.tight { margin-top: 0; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+.toolbar input[type="search"] { flex: 1 1 16rem; max-width: 28rem; }
+.toolbar label.check { margin: 0; }
+
+.card.flush { padding: 0; overflow: hidden; }
+.card.flush table tr:last-child td { border-bottom: none; }
+.card.flush .empty { margin: 0; }
+
+.badge { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 999px; vertical-align: middle; }
+.muted-badge { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+
+.crumbs { margin: 0 0 0.25rem; font-size: 0.9rem; }
+.pre-line { white-space: pre-line; }
+
+.logo-preview { display: inline-block; padding: 0.75rem; border: 1px dashed var(--border); border-radius: 6px; margin-bottom: 0.75rem; background: repeating-conic-gradient(#f0f2f5 0% 25%, #fff 0% 50%) 50% / 16px 16px; }
+.logo-preview img { display: block; max-width: 15rem; max-height: 6.25rem; }
+.logo-preview + form.inline { display: block; margin-bottom: 1rem; }
+
+.email-preview { border: 1px solid var(--border); border-radius: 6px; }
+.email-subject { font-weight: 600; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--border); background: var(--bg); }
+.email-body { white-space: pre-wrap; padding: 0.8rem; }
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 40rem) {

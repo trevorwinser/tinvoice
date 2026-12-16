@@ -109,6 +109,8 @@ func serve(ctx context.Context, getenv func(string) string, stdout, stderr io.Wr
 			SecureCookie: cfg.SecureCookie,
 			SessionTTL:   cfg.SessionTTL,
 			Location:     cfg.Location,
+			DataDir:      cfg.DataDir,
+			UploadsDir:   cfg.UploadsDir(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
