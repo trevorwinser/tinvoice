@@ -449,11 +449,15 @@ Drafts are excluded. A `from`/`to` filter applies to the issue date (invoices) o
 
 ### Backup (PRD B2)
 
+**Settings → Export & backup** (`GET /settings/data`) has the two CSV downloads, each with an optional from/to date, and the backup button. `GET /export/invoices.csv` and `/export/payments.csv` answer with `attachment` files named after the range (e.g. `invoices-2026-03-01-to-2026-03-31.csv`, or the export date with no range); a bad date shows the page again with the error. Line endings are CRLF (RFC 4180). Free-text cells (client, number, method, note, void reason) that start with `= + - @`, a tab or CR get a leading apostrophe, so a spreadsheet shows them as text instead of running them as a formula.
+
 `GET /settings/backup` streams `tinvoice-backup-YYYY-MM-DD.zip` containing:
 - `tinvoice.db`, a consistent copy made with `VACUUM INTO` a temp file (safe while the app is running);
 - `uploads/` and `pdfs/`.
 
-**Restore:** stop the app, unzip into the data directory, and start it again. The main backup plan is still TrueNAS periodic snapshots of the dataset. Because of WAL mode, a snapshot taken while the app is running is crash-consistent, which SQLite handles correctly.
+The copy is made in a temporary folder inside the data directory (there's room there, unlike a container's `/tmp`) and deleted after the zip is sent. `backups/` (pre-migration copies) isn't included. A failure after the download has started can only end it early, which leaves a zip that won't open; it's logged.
+
+**Restore** (RESTORE.md): stop the app, empty the data directory (including `-wal`/`-shm`), unzip into it, and start it again. The main backup plan is still TrueNAS periodic snapshots of the dataset. Because of WAL mode, a snapshot taken while the app is running is crash-consistent, which SQLite handles correctly.
 
 ## 12. Dependencies
 

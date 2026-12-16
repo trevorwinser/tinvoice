@@ -6,6 +6,12 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Settings → Export & backup: download `invoices.csv` (by issue date) and `payments.csv` (by payment date) for your accountant. Dates are YYYY-MM-DD and amounts plain numbers, so Google Sheets and Excel can total them; drafts are left out.
+- Download a backup zip of the database, your logo and every invoice PDF, safe to take while the app is running.
+- RESTORE.md: restoring from a backup zip or a TrueNAS snapshot, and moving to a new machine.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

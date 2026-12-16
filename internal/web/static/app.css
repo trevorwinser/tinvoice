@@ -415,3 +415,10 @@ a.stat:hover { border-color: var(--accent); }
 
 /* Shown only without JavaScript (app.js adds .js to <html>). */
 .js .no-js-only { display: none; }
+
+/* Settings → Export & backup */
+.export-form { margin-top: 1.25rem; }
+.export-form h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+.export-form .inline-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem; }
+.export-form .inline-fields .field { width: 10rem; }
+.export-form .inline-fields button { margin-bottom: 1rem; }
