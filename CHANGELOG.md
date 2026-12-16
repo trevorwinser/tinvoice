@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
 ### Added
 
 - Send through Gmail with a checklist on the invoice page: download the PDF, open a Gmail draft already filled in with the recipients, subject and body, then confirm you've sent it. The steps tick off as you click them, and each is recorded with its time.
