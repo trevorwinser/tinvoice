@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
 ### Added
 
 - Settings → Export & backup: download `invoices.csv` (by issue date) and `payments.csv` (by payment date) for your accountant. Dates are YYYY-MM-DD and amounts plain numbers, so Google Sheets and Excel can total them; drafts are left out.
