@@ -1,0 +1,174 @@
+// tinvoice progressive enhancement (design §8.3). Every form works without
+// this file; it only makes the invoice form nicer to use:
+//   - a line's Fixed/Rate choice hides the quantity and unit boxes
+//   - add, remove and reorder lines
+//   - live totals with the server's rounding (calc.js)
+//   - the currency and due date follow the chosen client
+(function () {
+  "use strict";
+  document.documentElement.classList.add("js");
+
+  const form = document.getElementById("invoice-form");
+  const C = window.tinvoiceCalc;
+  if (!form || !C) return;
+
+  const lines = document.getElementById("lines");
+  const template = document.getElementById("line-template");
+  const client = form.querySelector("#client_id");
+  const issue = form.querySelector("#issue_date");
+  const due = form.querySelector("#due_date");
+  const discKind = form.querySelector("#discount_kind");
+  const discValue = form.querySelector("#discount_value");
+
+  let exponent = Number(form.dataset.exponent || 2);
+  let symbol = form.dataset.symbol || "$";
+
+  // ---------- rows ----------
+
+  const rows = () => [...lines.querySelectorAll(".line:not(.line-head)")];
+
+  function enhanceRow(row) {
+    row.querySelector(".line-tools").hidden = false;
+    row.dataset.kind = row.querySelector('[name="line_kind"]').value;
+  }
+
+  form.querySelectorAll(".nojs").forEach(el => { el.hidden = true; });
+  rows().forEach(enhanceRow);
+
+  // Without JS the form shows several blank rows; keep one spare.
+  const isBlank = row => ["line_desc", "line_qty", "line_price"]
+    .every(n => row.querySelector(`[name="${n}"]`).value.trim() === "");
+  const blanks = rows().filter(isBlank);
+  blanks.slice(1).forEach(r => r.remove());
+
+  const addBtn = document.getElementById("add-line");
+  addBtn.hidden = false;
+  addBtn.addEventListener("click", () => {
+    const row = template.content.firstElementChild.cloneNode(true);
+    lines.appendChild(row);
+    enhanceRow(row);
+    row.querySelector('[name="line_desc"]').focus();
+    recalc();
+  });
+
+  lines.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const row = btn.closest(".line");
+    if (btn.hasAttribute("data-remove")) {
+      if (rows().length > 1) {
+        row.remove();
+      } else {
+        row.querySelectorAll('input[type="text"]').forEach(i => {
+          if (i.name !== "line_unit" && i.name !== "line_tax") i.value = "";
+        });
+      }
+    } else if (btn.dataset.move === "-1") {
+      const prev = row.previousElementSibling;
+      if (prev && !prev.classList.contains("line-head")) lines.insertBefore(row, prev);
+      btn.focus();
+    } else if (btn.dataset.move === "1") {
+      const next = row.nextElementSibling;
+      if (next) lines.insertBefore(next, row);
+      btn.focus();
+    }
+    recalc();
+  });
+
+  // ---------- client → currency and due date ----------
+
+  function addDays(ymd, days) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCMonth() !== +m[2] - 1) return null; // e.g. 2026-02-30
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  const selected = () => client.options[client.selectedIndex];
+  const terms = () => Number((selected() && selected().dataset.terms) || NaN);
+  const expectedDue = () => (Number.isNaN(terms()) ? null : addDays(issue.value, terms()));
+
+  // The due date follows the terms until it's edited by hand.
+  let dueTouched = due.value !== "" && due.value !== expectedDue();
+  due.addEventListener("input", () => { dueTouched = due.value.trim() !== ""; });
+
+  function followClient() {
+    const opt = selected();
+    if (opt && opt.dataset.currency) {
+      exponent = Number(opt.dataset.exponent);
+      symbol = opt.dataset.symbol;
+      document.getElementById("currency-code").textContent = opt.dataset.currency;
+    }
+    if (!dueTouched) {
+      const d = expectedDue();
+      if (d) due.value = d;
+    }
+  }
+  client.addEventListener("change", followClient);
+  issue.addEventListener("input", followClient);
+
+  // ---------- live totals ----------
+
+  const fmt = m => C.formatAmount(m, exponent, symbol);
+  const val = (row, name) => row.querySelector(`[name="${name}"]`).value;
+
+  function recalc() {
+    const parsed = [];
+    let ok = true;
+    rows().forEach(row => {
+      const out = row.querySelector(".line-amount");
+      if (isBlank(row)) { out.textContent = ""; return; }
+      const kind = val(row, "line_kind");
+      const price = C.parseAmount(val(row, "line_price"), exponent);
+      const taxBP = C.parsePercent(val(row, "line_tax"));
+      const qtyMilli = kind === "fixed" ? 1000n : C.parseQuantity(val(row, "line_qty"));
+      if (price === null || taxBP === null || qtyMilli === null) {
+        out.textContent = "";
+        ok = false;
+        return;
+      }
+      parsed.push({ row, line: { kind, qtyMilli, price, taxBP } });
+    });
+
+    let discount = { kind: "none", value: 0n };
+    if (discKind.value === "percent") discount = { kind: "percent", value: C.parsePercent(discValue.value || "0") };
+    if (discKind.value === "fixed") discount = { kind: "fixed", value: C.parseAmount(discValue.value || "0", exponent) };
+    if (discount.value === null || discount.value < 0n) ok = false;
+    discValue.disabled = discKind.value === "none";
+
+    const set = (id, text) => { document.getElementById(id).textContent = text; };
+    const taxes = document.getElementById("t-taxes");
+    taxes.replaceChildren();
+    const discEls = form.querySelectorAll(".t-discount");
+    if (!ok) {
+      set("t-subtotal", "—");
+      set("t-total", "—");
+      discEls.forEach(el => { el.hidden = true; });
+      return;
+    }
+    const t = C.calculate(parsed.map(p => p.line), discount);
+    parsed.forEach((p, i) => { p.row.querySelector(".line-amount").textContent = fmt(t.lineAmounts[i]); });
+    set("t-subtotal", fmt(t.subtotal));
+    set("t-discount", "−" + fmt(t.discount));
+    discEls.forEach(el => { el.hidden = t.discount === 0n; });
+    t.taxGroups.forEach(g => {
+      const dt = document.createElement("dt");
+      dt.textContent = "Tax " + C.formatPercent(g.rateBP);
+      const dd = document.createElement("dd");
+      dd.textContent = fmt(g.tax);
+      taxes.append(dt, dd);
+    });
+    set("t-total", fmt(t.total));
+  }
+
+  form.addEventListener("input", recalc);
+  form.addEventListener("change", e => {
+    if (e.target.name === "line_kind") e.target.closest(".line").dataset.kind = e.target.value;
+    recalc();
+  });
+
+  followClient();
+  recalc();
+})();

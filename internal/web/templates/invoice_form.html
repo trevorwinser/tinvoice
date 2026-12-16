@@ -1,0 +1,162 @@
+{{define "title"}}{{if .Data.ID}}Edit draft{{else}}New invoice{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<p class="crumbs"><a href="/invoices">Invoices</a>{{if $d.ID}} · <a href="/invoices/{{$d.ID}}">Draft</a>{{end}}</p>
+<div class="page-header">
+  <h1>{{if $d.ID}}Edit draft{{else}}New invoice{{end}}</h1>
+</div>
+{{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+{{if .Errors}}<div class="alert error">Nothing was saved. Fix the highlighted fields and try again.</div>{{end}}
+
+{{if not $d.Clients}}
+<div class="card">
+  <p>Add a client before creating an invoice.</p>
+  <a class="button" href="/clients/new">New client</a>
+</div>
+{{else}}
+<form id="invoice-form" method="post" action="{{if $d.ID}}/invoices/{{$d.ID}}{{else}}/invoices{{end}}" novalidate
+      data-exponent="{{$d.Currency.Exponent}}" data-symbol="{{$d.Currency.Symbol}}">
+  <!-- Pressing Enter in a field saves (the first submit button is the default). -->
+  <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save draft</button>
+  <section class="card">
+    <div class="grid-3">
+      <div class="field span-3{{if .Errors.client_id}} has-error{{end}}">
+        <label for="client_id">Client</label>
+        <select id="client_id" name="client_id">
+          {{$cid := .Form.client_id}}
+          <option value=""{{if not $cid}} selected{{end}}>Choose a client…</option>
+          {{range $d.Clients}}<option value="{{.ID}}" data-currency="{{.Currency.Code}}" data-symbol="{{.Currency.Symbol}}" data-exponent="{{.Currency.Exponent}}" data-terms="{{.Terms}}"{{if eq (printf "%d" .ID) $cid}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
+        </select>
+        <span class="hint">Currency: <strong id="currency-code">{{$d.Currency.Code}}</strong>, from the client (or your default). <a href="/clients/new">New client</a></span>
+        {{template "field-error" .Errors.client_id}}
+      </div>
+      <div class="field{{if .Errors.issue_date}} has-error{{end}}">
+        <label for="issue_date">Issue date</label>
+        <input type="text" id="issue_date" name="issue_date" value="{{.Form.issue_date}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10" autocomplete="off">
+        {{template "field-error" .Errors.issue_date}}
+      </div>
+      <div class="field{{if .Errors.due_date}} has-error{{end}}">
+        <label for="due_date">Due date</label>
+        <input type="text" id="due_date" name="due_date" value="{{.Form.due_date}}" placeholder="from the client's terms" inputmode="numeric" maxlength="10" autocomplete="off">
+        <span class="hint">Leave empty to use the client's payment terms.</span>
+        {{template "field-error" .Errors.due_date}}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Lines</h2>
+    {{with .Errors.lines}}<div class="alert error">{{.}}</div>{{end}}
+    <div class="lines" id="lines">
+      <div class="line line-head" aria-hidden="true">
+        <span>Type</span><span>Description</span><span class="rate-only">Qty</span><span class="rate-only">Unit</span>
+        <span class="num">Rate / amount</span><span class="num">Tax %</span><span class="num">Amount</span><span></span>
+      </div>
+      {{range $d.Rows}}{{template "line-row" .}}{{end}}
+    </div>
+    <template id="line-template">{{template "line-row" $d.TemplateRow}}</template>
+    <div class="actions">
+      <button type="submit" name="action" value="addrows" class="secondary nojs">Add 5 more rows</button>
+      <button type="button" class="secondary" id="add-line" hidden>Add line</button>
+      <span class="muted nojs">Empty rows are ignored.</span>
+    </div>
+  </section>
+
+  <section class="card totals-card">
+    <div class="grid-2">
+      <div>
+        <fieldset class="field{{if .Errors.discount_value}} has-error{{end}}">
+          <legend>Discount</legend>
+          <div class="inline-fields">
+            <select name="discount_kind" id="discount_kind" aria-label="Discount type">
+              <option value="none"{{if eq .Form.discount_kind "none"}} selected{{end}}>None</option>
+              <option value="percent"{{if eq .Form.discount_kind "percent"}} selected{{end}}>Percent (%)</option>
+              <option value="fixed"{{if eq .Form.discount_kind "fixed"}} selected{{end}}>Amount</option>
+            </select>
+            <input type="text" name="discount_value" id="discount_value" value="{{.Form.discount_value}}" inputmode="decimal" aria-label="Discount value">
+          </div>
+          <span class="hint">Taken off before tax, shared across lines in proportion to their amounts.</span>
+          {{template "field-error" .Errors.discount_value}}
+        </fieldset>
+      </div>
+      <dl class="totals" id="totals" aria-live="polite">
+        {{with $d.Totals}}
+        <dt>Subtotal</dt><dd id="t-subtotal">{{money .Subtotal $d.Currency}}</dd>
+        <dt class="t-discount"{{if not .Discount}} hidden{{end}}>Discount</dt><dd id="t-discount" class="t-discount"{{if not .Discount}} hidden{{end}}>−{{money .Discount $d.Currency}}</dd>
+        <div id="t-taxes" class="contents">{{range .TaxGroups}}<dt>Tax {{pct .RateBP}}</dt><dd>{{money .Tax $d.Currency}}</dd>{{end}}</div>
+        <dt class="t-total">Total</dt><dd id="t-total" class="t-total">{{money .Total $d.Currency}}</dd>
+        {{else}}
+        <dt>Subtotal</dt><dd id="t-subtotal">—</dd>
+        <dt class="t-discount" hidden>Discount</dt><dd id="t-discount" class="t-discount" hidden></dd>
+        <div id="t-taxes" class="contents"></div>
+        <dt class="t-total">Total</dt><dd id="t-total" class="t-total">—</dd>
+        {{end}}
+      </dl>
+    </div>
+    <p class="muted small">Totals are worked out again when you save; the saved figures are the ones that count.</p>
+  </section>
+
+  <section class="card">
+    <div class="grid-2">
+      <div class="field{{if .Errors.notes}} has-error{{end}}">
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes" rows="3">{{.Form.notes}}</textarea>
+        <span class="hint">Printed on the invoice.</span>
+        {{template "field-error" .Errors.notes}}
+      </div>
+      <div class="field{{if .Errors.terms}} has-error{{end}}">
+        <label for="terms">Terms</label>
+        <textarea id="terms" name="terms" rows="3">{{.Form.terms}}</textarea>
+        <span class="hint">Optional, e.g. late fees. Printed on the invoice.</span>
+        {{template "field-error" .Errors.terms}}
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="submit" name="action" value="save">Save draft</button>
+    <a href="{{if $d.ID}}/invoices/{{$d.ID}}{{else}}/invoices{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}
+{{end}}
+
+{{define "line-row"}}
+<div class="line" data-kind="{{.Kind}}">
+  <select name="line_kind" aria-label="Line type">
+    <option value="rate"{{if eq .Kind "rate"}} selected{{end}}>Qty × rate</option>
+    <option value="fixed"{{if eq .Kind "fixed"}} selected{{end}}>Fixed</option>
+  </select>
+  <div class="cell{{if .Errors.desc}} has-error{{end}}">
+    <input type="text" name="line_desc" value="{{.Desc}}" aria-label="Description" placeholder="Description">
+    {{template "field-error" .Errors.desc}}
+  </div>
+  <div class="cell rate-only{{if .Errors.qty}} has-error{{end}}">
+    <input type="text" name="line_qty" value="{{.Qty}}" aria-label="Quantity" placeholder="Qty" inputmode="decimal">
+    {{template "field-error" .Errors.qty}}
+  </div>
+  <div class="cell rate-only{{if .Errors.unit}} has-error{{end}}">
+    <input type="text" name="line_unit" value="{{.Unit}}" aria-label="Unit" placeholder="Unit">
+    {{template "field-error" .Errors.unit}}
+  </div>
+  <div class="cell{{if .Errors.price}} has-error{{end}}">
+    <input type="text" name="line_price" value="{{.Price}}" aria-label="Rate or amount" placeholder="0.00" inputmode="decimal" class="num">
+    {{template "field-error" .Errors.price}}
+  </div>
+  <div class="cell{{if .Errors.tax}} has-error{{end}}">
+    <input type="text" name="line_tax" value="{{.Tax}}" aria-label="Tax %" inputmode="decimal" class="num">
+    {{template "field-error" .Errors.tax}}
+  </div>
+  <output class="line-amount num">{{.Amount}}</output>
+  <span class="line-tools" hidden>
+    <button type="button" class="icon" data-move="-1" aria-label="Move line up" title="Move up">↑</button>
+    <button type="button" class="icon" data-move="1" aria-label="Move line down" title="Move down">↓</button>
+    <button type="button" class="icon" data-remove aria-label="Remove line" title="Remove">✕</button>
+  </span>
+</div>
+{{end}}
+
+{{define "scripts"}}{{if .Data.Clients}}
+<script src="{{asset "calc.js"}}" defer></script>
+<script src="{{asset "app.js"}}" defer></script>
+{{end}}{{end}}

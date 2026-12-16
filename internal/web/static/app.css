@@ -265,6 +265,87 @@ form.inline { display: inline; margin: 0; }
 .email-subject { font-weight: 600; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--border); background: var(--bg); }
 .email-body { white-space: pre-wrap; padding: 0.8rem; }
 
+/* ---------- M6: invoices ---------- */
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.small { font-size: 0.85rem; }
+.contents { display: contents; }
+[hidden] { display: none !important; }
+
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.5rem; }
+.grid-3 .span-3 { grid-column: 1 / -1; max-width: 28rem; }
+.inline-fields { display: flex; gap: 0.5rem; }
+.inline-fields select { width: auto; flex: 0 0 auto; }
+.inline-fields input { flex: 1; min-width: 0; }
+input:disabled { background: var(--bg); color: var(--muted); }
+
+/* Line editor: a grid row per line. */
+.lines { display: flex; flex-direction: column; gap: 0.5rem; }
+.line {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(10rem, 1fr) 5rem 5rem 7.5rem 4.5rem 7.5rem 5.5rem;
+  gap: 0.5rem;
+  align-items: start;
+}
+.line > select, .line input { padding: 0.45rem 0.55rem; }
+.line-head { color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+.line .cell { min-width: 0; }
+.line .field-error { font-size: 0.78rem; }
+.line .has-error input { border-color: var(--danger); }
+.line-amount { padding-top: 0.5rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+input.num, .num { text-align: right; }
+.line-tools { display: flex; gap: 0.15rem; padding-top: 0.2rem; }
+button.icon { background: none; color: var(--muted); border: 1px solid transparent; padding: 0.25rem 0.45rem; font-weight: 400; }
+button.icon:hover { background: var(--bg); color: var(--text); border-color: var(--border); }
+/* With JS, a fixed-price line hides its quantity and unit. */
+.js .line[data-kind="fixed"] .rate-only { visibility: hidden; }
+
+.totals { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 1.5rem; margin: 0; align-content: start; font-variant-numeric: tabular-nums; }
+.totals dt { color: var(--muted); text-align: right; }
+.totals dd { margin: 0; text-align: right; min-width: 7rem; }
+.totals .t-total { font-weight: 700; color: var(--text); font-size: 1.05rem; border-top: 1px solid var(--border); padding-top: 0.35rem; }
+.totals.pad { padding: 1rem 1.25rem; max-width: 24rem; margin-left: auto; }
+
+.lines-table td.empty-cell { color: var(--muted); }
+
+/* Status badges. */
+.status-draft { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+.status-finalized { background: #fff4d6; color: #8a5a00; }
+.status-sent { background: var(--info-bg); color: var(--accent); }
+.status-partially_paid { background: #ede7fb; color: #5b3fb0; }
+.status-paid { background: var(--success-bg); color: var(--success); }
+.status-void { background: var(--bg); color: var(--muted); text-decoration: line-through; }
+.status-overdue { background: var(--danger-bg); color: var(--danger); }
+h1 .badge { font-size: 0.8rem; margin-left: 0.35rem; }
+
+.filters { display: grid; grid-template-columns: 2fr 1.3fr 1.5fr 1fr 1fr 1fr auto; gap: 0 0.75rem; align-items: end; padding: 1rem 1.25rem 0; }
+.filters .field { margin-bottom: 1rem; }
+.filters label { font-size: 0.85rem; }
+.filter-actions { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
+.table-foot { padding: 0.6rem 0.75rem; margin: 0; font-size: 0.85rem; }
+
+.section-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.5rem 0 0.75rem; }
+.section-header h2 { margin: 0; }
+.outstanding { margin: 0 0 0.75rem; }
+
+details.danger-zone { margin-top: 1rem; }
+details.danger-zone summary { cursor: pointer; color: var(--danger); }
+details.danger-zone form { margin-top: 0.75rem; }
+button.danger { background: var(--danger); }
+button.danger:hover { background: #8f1c13; }
+
+@media (max-width: 60rem) {
+  .filters { grid-template-columns: 1fr 1fr; }
+  .grid-3 { grid-template-columns: 1fr 1fr; }
+  .line { grid-template-columns: 7rem 1fr 4.5rem 4.5rem; }
+  .line-head { display: none; }
+  .line { border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
+  .line .cell:nth-of-type(1) { grid-column: 2 / -1; }
+  .line-amount { grid-column: 1 / 3; padding-top: 0.25rem; text-align: left; }
+  .line-tools { grid-column: 3 / -1; justify-content: flex-end; }
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 40rem) {
@@ -274,6 +355,13 @@ form.inline { display: inline; margin: 0; }
   .settings { grid-template-columns: 1fr; }
   .settings-nav { flex-direction: row; flex-wrap: wrap; }
   .auth-page main { padding-top: 1.5rem; }
+  .grid-2, .grid-3, .filters { grid-template-columns: 1fr; }
+  .line { grid-template-columns: 1fr 1fr; }
+  .line > select, .line .cell:nth-of-type(1) { grid-column: 1 / -1; }
+  .line-amount { grid-column: 1 / 2; }
+  .line-tools { grid-column: 2 / 3; }
+  .js .line[data-kind="fixed"] .rate-only { display: none; }
+  .totals.pad { max-width: none; }
 
   /* Tables become stacked cards; cells carry their header in data-label. */
   table.stack thead { display: none; }

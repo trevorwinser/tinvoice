@@ -1,0 +1,65 @@
+{{define "title"}}Invoices{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-header">
+  <h1>Invoices</h1>
+  <a class="button" href="/invoices/new">New invoice</a>
+</div>
+{{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+
+<form method="get" action="/invoices" class="filters card" role="search">
+  <div class="field">
+    <label for="f-q">Search</label>
+    <input type="search" id="f-q" name="q" value="{{$d.Filter.q}}" placeholder="Number or client">
+  </div>
+  <div class="field">
+    <label for="f-status">Status</label>
+    <select id="f-status" name="status">
+      {{range $d.Statuses}}<option value="{{index . 0}}"{{if eq (index . 0) $d.Filter.status}} selected{{end}}>{{index . 1}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="f-client">Client</label>
+    <select id="f-client" name="client">
+      <option value="">All clients</option>
+      {{range $d.Clients}}<option value="{{.ID}}"{{if eq (printf "%d" .ID) $d.Filter.client}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field{{if $d.Errors.from}} has-error{{end}}">
+    <label for="f-from">Issued from</label>
+    <input type="text" id="f-from" name="from" value="{{$d.Filter.from}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+    {{template "field-error" $d.Errors.from}}
+  </div>
+  <div class="field{{if $d.Errors.to}} has-error{{end}}">
+    <label for="f-to">to</label>
+    <input type="text" id="f-to" name="to" value="{{$d.Filter.to}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+    {{template "field-error" $d.Errors.to}}
+  </div>
+  <div class="field">
+    <label for="f-sort">Sort</label>
+    <select id="f-sort" name="sort">
+      {{range $d.Sorts}}<option value="{{.Key}}"{{if eq .Key $d.Filter.sort}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </div>
+  <div class="filter-actions">
+    <button type="submit" class="secondary">Apply</button>
+    {{if $d.Filtered}}<a href="/invoices">Clear</a>{{end}}
+  </div>
+</form>
+
+<div class="card flush">
+{{if $d.Rows}}
+  <table class="stack">
+    <thead><tr><th>Number</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <tbody>
+    {{range $d.Rows}}{{template "invoice-row" .}}{{end}}
+    </tbody>
+  </table>
+  <p class="table-foot muted">{{len $d.Rows}} invoice{{if ne (len $d.Rows) 1}}s{{end}}</p>
+{{else if $d.Filtered}}
+  <p class="empty">No invoices match these filters. <a href="/invoices">Clear filters</a></p>
+{{else}}
+  <p class="empty">No invoices yet. <a href="/invoices/new">Create your first invoice</a>.</p>
+{{end}}
+</div>
+{{end}}

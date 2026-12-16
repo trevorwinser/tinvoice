@@ -367,6 +367,15 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 
 ### 8.3 Front end
 
+**Draft form rules (M6):**
+- The invoice's currency always comes from its client (the client's override, or the default currency). It's set again on every draft save, so changing a client's currency carries over to their open drafts. To bill a one-off in another currency, change the client.
+- An empty due date means "issue date + the client's payment terms"; with JavaScript the field fills in as you pick the client or change the issue date, until you edit it yourself.
+- Dates are typed as `YYYY-MM-DD` text, not `<input type="date">`, whose display follows the browser's locale (PRD §11.2).
+- Rows with no description, quantity or price are ignored. A fixed line's quantity and unit are discarded on save. Drafts may have no lines; finalizing will require at least one (M7).
+- Pressing Enter in a field saves the draft.
+- Duplicating copies client, lines, discount, notes and terms into a draft dated today, with the due date from the client's current terms; a fixed-amount discount is dropped if the currency has changed.
+- Live totals (`calc.js`) port `money` and `invoice.Calculate` to BigInt; `internal/invoice/testdata/calc_fixtures.json` is run by both the Go tests and `node --test` in CI.
+
 - One layout with a top nav: Dashboard, Invoices, Clients, Settings.
 - Responsive CSS: tables collapse into stacked cards on narrow screens, so it's usable on a phone (PRD §8).
 - `app.js` (progressive enhancement only):

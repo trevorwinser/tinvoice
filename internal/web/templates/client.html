@@ -32,8 +32,21 @@
   </dl>
 </section>
 
-<section class="card">
+<div class="section-header">
   <h2>Invoices</h2>
-  <p class="muted">No invoices yet. Invoices for this client and their outstanding balance will be listed here.</p>
-</section>
+  {{if not $c.Archived}}<a class="button secondary" href="/invoices/new?client={{$c.ID}}">New invoice</a>{{end}}
+</div>
+{{if .Data.Outstanding}}
+<p class="outstanding">Outstanding: {{range $i, $o := .Data.Outstanding}}{{if $i}} + {{end}}<strong>{{$o}}</strong>{{end}}</p>
+{{end}}
+<div class="card flush">
+{{if .Data.Invoices}}
+  <table class="stack">
+    <thead><tr><th>Number</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <tbody>{{range .Data.Invoices}}{{template "invoice-row" .}}{{end}}</tbody>
+  </table>
+{{else}}
+  <p class="empty">No invoices for this client yet.</p>
+{{end}}
+</div>
 {{end}}

@@ -1,0 +1,116 @@
+{
+  "_comment": "Shared by calc_fixtures_test.go and internal/web/jstest/calc.test.cjs, so the browser's live totals match the server. Inputs are what a person types; expected values are minor units.",
+  "cases": [
+    {
+      "name": "PRD I1-I3: mixed lines, 10% discount, two tax rates",
+      "exponent": 2,
+      "lines": [
+        {"kind": "fixed", "qty": "", "price": "4,000.00", "tax": "13"},
+        {"kind": "rate", "qty": "7.5", "price": "120", "tax": "13"},
+        {"kind": "rate", "qty": "2", "price": "12.50", "tax": "0"}
+      ],
+      "discount": {"kind": "percent", "value": "10"},
+      "want": {"lineAmounts": [400000, 90000, 2500], "subtotal": 492500, "discount": 49250,
+               "taxGroups": [[1300, 57330]], "tax": 57330, "total": 500580}
+    },
+    {
+      "name": "PRD I2: rounding half away from zero",
+      "exponent": 2,
+      "lines": [{"kind": "rate", "qty": "2.125", "price": "85.00", "tax": "0"}],
+      "discount": {"kind": "none", "value": ""},
+      "want": {"lineAmounts": [18063], "subtotal": 18063, "discount": 0, "taxGroups": [], "tax": 0, "total": 18063}
+    },
+    {
+      "name": "fixed discount shared across two rates",
+      "exponent": 2,
+      "lines": [
+        {"kind": "fixed", "qty": "", "price": "300", "tax": "13"},
+        {"kind": "fixed", "qty": "", "price": "100", "tax": "5"}
+      ],
+      "discount": {"kind": "fixed", "value": "100"},
+      "want": {"lineAmounts": [30000, 10000], "subtotal": 40000, "discount": 10000,
+               "taxGroups": [[500, 375], [1300, 2925]], "tax": 3300, "total": 33300}
+    },
+    {
+      "name": "leftover cents go to the largest remainder",
+      "exponent": 2,
+      "lines": [
+        {"kind": "fixed", "qty": "", "price": "1", "tax": "13"},
+        {"kind": "fixed", "qty": "", "price": "1", "tax": "5"},
+        {"kind": "fixed", "qty": "", "price": "1", "tax": "0"}
+      ],
+      "discount": {"kind": "fixed", "value": "1"},
+      "want": {"lineAmounts": [100, 100, 100], "subtotal": 300, "discount": 100,
+               "taxGroups": [[500, 3], [1300, 9]], "tax": 12, "total": 212}
+    },
+    {
+      "name": "credit line",
+      "exponent": 2,
+      "lines": [
+        {"kind": "fixed", "qty": "", "price": "1000", "tax": "13"},
+        {"kind": "fixed", "qty": "", "price": "-200", "tax": "13"}
+      ],
+      "discount": {"kind": "percent", "value": "10"},
+      "want": {"lineAmounts": [100000, -20000], "subtotal": 80000, "discount": 8000,
+               "taxGroups": [[1300, 9360]], "tax": 9360, "total": 81360}
+    },
+    {
+      "name": "negative subtotal gets no discount",
+      "exponent": 2,
+      "lines": [{"kind": "fixed", "qty": "", "price": "-50", "tax": "0"}],
+      "discount": {"kind": "percent", "value": "10"},
+      "want": {"lineAmounts": [-5000], "subtotal": -5000, "discount": 0, "taxGroups": [], "tax": 0, "total": -5000}
+    },
+    {
+      "name": "100% discount",
+      "exponent": 2,
+      "lines": [
+        {"kind": "fixed", "qty": "", "price": "1000", "tax": "13"},
+        {"kind": "rate", "qty": "3", "price": "33.33", "tax": "5"}
+      ],
+      "discount": {"kind": "percent", "value": "100"},
+      "want": {"lineAmounts": [100000, 9999], "subtotal": 109999, "discount": 109999,
+               "taxGroups": [[500, 0], [1300, 0]], "tax": 0, "total": 0}
+    },
+    {
+      "name": "fixed discount capped at the subtotal",
+      "exponent": 2,
+      "lines": [{"kind": "fixed", "qty": "", "price": "50", "tax": "13"}],
+      "discount": {"kind": "fixed", "value": "99999"},
+      "want": {"lineAmounts": [5000], "subtotal": 5000, "discount": 5000, "taxGroups": [[1300, 0]], "tax": 0, "total": 0}
+    },
+    {
+      "name": "fractional rate and quantity",
+      "exponent": 2,
+      "lines": [{"kind": "rate", "qty": "1.333", "price": "99.99", "tax": "8.25"}],
+      "discount": {"kind": "percent", "value": "12.5"},
+      "want": {"lineAmounts": [13329], "subtotal": 13329, "discount": 1666,
+               "taxGroups": [[825, 962]], "tax": 962, "total": 12625}
+    },
+    {
+      "name": "a currency without decimals (JPY)",
+      "exponent": 0,
+      "lines": [
+        {"kind": "rate", "qty": "1.5", "price": "¥1,001", "tax": "10"},
+        {"kind": "fixed", "qty": "", "price": "500", "tax": "8"}
+      ],
+      "discount": {"kind": "fixed", "value": "3"},
+      "want": {"lineAmounts": [1502, 500], "subtotal": 2002, "discount": 3,
+               "taxGroups": [[800, 40], [1000, 150]], "tax": 190, "total": 2189}
+    },
+    {
+      "name": "fixed lines ignore whatever is in the quantity box",
+      "exponent": 2,
+      "lines": [{"kind": "fixed", "qty": "7", "price": "10", "tax": ""}],
+      "discount": {"kind": "none", "value": "50"},
+      "want": {"lineAmounts": [1000], "subtotal": 1000, "discount": 0, "taxGroups": [], "tax": 0, "total": 1000}
+    },
+    {
+      "name": "no lines",
+      "exponent": 2,
+      "lines": [],
+      "discount": {"kind": "percent", "value": "10"},
+      "want": {"lineAmounts": [], "subtotal": 0, "discount": 0, "taxGroups": [], "tax": 0, "total": 0}
+    }
+  ]
+}

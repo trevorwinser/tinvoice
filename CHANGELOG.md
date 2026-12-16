@@ -6,6 +6,15 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Invoices: create and edit drafts with fixed-price and quantity × rate lines, a discount, notes and terms. Totals, including tax per rate, are worked out on the server when you save.
+- Live totals in the browser while you type, using exactly the server's rounding. Lines can be added, removed and reordered, and a fixed-price line hides its quantity and unit. Without JavaScript the form still works, with blank rows and an "Add 5 more rows" button.
+- The currency comes from the client, and an empty due date follows the client's payment terms.
+- Invoice page with lines, per-rate tax, totals and status. Duplicate any invoice into a new draft dated today; delete drafts.
+- Invoice list with filters for status (including unpaid and overdue), client, issue-date range and search by number or client, plus sorting. Filters are kept in the address, so a filtered list can be bookmarked.
+- Client pages list the client's invoices and what they owe.
+
 ### Changed
 
 - README: explains why an app set to the `latest` tag doesn't pick up new releases, and recommends version tags.
