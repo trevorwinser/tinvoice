@@ -22,6 +22,7 @@ var (
 	ErrVoided        = errors.New("this invoice is void")
 	ErrAlreadySent   = errors.New("this invoice has already been marked as sent")
 	ErrHasPayments   = errors.New("this invoice has payments; delete them before voiding it")
+	ErrNoClientCode  = errors.New("invoice numbers include the client's code, and this client has none yet; give it one on the client's page")
 )
 
 // ErrNumberTaken means the next number in the sequence is already on an
@@ -29,7 +30,7 @@ var (
 type ErrNumberTaken struct{ Number string }
 
 func (e ErrNumberTaken) Error() string {
-	return fmt.Sprintf("invoice number %s is already used; raise the next number in Settings → Invoicing", e.Number)
+	return fmt.Sprintf("invoice number %s is already used; raise the next number in Settings → Invoicing (or on the client's page, for per-client numbers)", e.Number)
 }
 
 // querier is what both *sql.DB and *sql.Tx offer for reading.
@@ -123,13 +124,20 @@ func (db *DB) Finalize(ctx context.Context, id int64, now time.Time, pdfDir stri
 	if err != nil {
 		return inv, fmt.Errorf("number format: %w", err)
 	}
-	scope := format.Scope(inv.IssueDate)
+	scope, seqClient := format.Scope(inv.IssueDate), int64(0)
+	if format.PerClient() {
+		if client.Code == "" {
+			return inv, ErrNoClientCode
+		}
+		seqClient = client.ID
+	}
 	seq := int64(1)
-	err = tx.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE scope = ?", scope).Scan(&seq)
+	err = tx.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE client_id = ? AND scope = ?",
+		seqClient, scope).Scan(&seq)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return inv, err
 	}
-	number := format.Format(seq, inv.IssueDate)
+	number := format.Format(seq, inv.IssueDate, client.Code)
 	var used int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM invoices WHERE number = ?", number).Scan(&used); err != nil {
 		return inv, err
@@ -137,8 +145,8 @@ func (db *DB) Finalize(ctx context.Context, id int64, now time.Time, pdfDir stri
 	if used > 0 {
 		return inv, ErrNumberTaken{number}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO number_sequences (scope, next_seq) VALUES (?, ?)
-ON CONFLICT (scope) DO UPDATE SET next_seq = excluded.next_seq`, scope, seq+1); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO number_sequences (client_id, scope, next_seq) VALUES (?, ?, ?)
+ON CONFLICT (client_id, scope) DO UPDATE SET next_seq = excluded.next_seq`, seqClient, scope, seq+1); err != nil {
 		return inv, err
 	}
 

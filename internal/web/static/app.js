@@ -211,25 +211,56 @@
   const pdf = panel.querySelector("#step-pdf a");
   if (pdf) pdf.addEventListener("click", () => tick("step-pdf"));
 
+  // Check the email here before opening Gmail, so a mistake is shown on
+  // this page rather than in the new tab. The server checks again; these
+  // rules mirror sendCompose (send_handlers.go).
   const compose = document.getElementById("compose-form");
-  if (compose) {
-    compose.addEventListener("submit", e => {
-      const to = compose.querySelector('[name="to"]');
-      if (to.value.trim() === "") {
-        e.preventDefault();
-        to.focus();
-        to.closest(".field").classList.add("has-error");
-        return;
-      }
-      tick("step-compose");
+  const maxRecipients = 20, maxURL = 8000;
+  const emailRe = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+
+  function addresses(text) {
+    return text.split(/[,;\n\r]+/).map(s => s.trim()).filter(Boolean).map(s => {
+      const m = /<([^>]*)>\s*$/.exec(s); // "Sam <sam@example.com>"
+      return m ? m[1].trim() : s;
     });
   }
 
-  // Ticking step 3 submits it; the button stays for browsers without JS.
-  const sent = document.getElementById("sent-check");
-  if (sent) {
-    sent.addEventListener("change", () => {
-      if (sent.checked) sent.form.requestSubmit();
+  function showError(name, message) {
+    const el = compose.querySelector(`.field-error[data-for="${name}"]`);
+    el.textContent = message || "";
+    el.hidden = !message;
+    el.closest(".field").classList.toggle("has-error", Boolean(message));
+  }
+
+  function check() {
+    const val = n => compose.querySelector(`[name="${n}"]`).value;
+    const errs = {};
+    const to = addresses(val("to")), cc = addresses(val("cc"));
+    const badTo = to.find(a => !emailRe.test(a)), badCC = cc.find(a => !emailRe.test(a));
+    if (badTo) errs.to = `"${badTo}" isn't a valid email address.`;
+    else if (to.length === 0) errs.to = "Add at least one address.";
+    if (badCC) errs.cc = `"${badCC}" isn't a valid email address.`;
+    if (!errs.to && to.length + cc.length > maxRecipients) errs.to = `Send to at most ${maxRecipients} addresses.`;
+    const subject = val("subject").trim();
+    if (subject === "") errs.subject = "Add a subject.";
+    else if ([...subject].length > 300) errs.subject = "Keep the subject to 300 characters.";
+    // Roughly the compose URL's length; the server has the exact check.
+    if (!errs.subject && encodeURIComponent(val("to") + val("cc") + subject + val("body")).length + 120 > maxURL) {
+      errs.body = "The email is too long to open in Gmail. Shorten the body.";
+    }
+    ["to", "cc", "subject", "body"].forEach(n => showError(n, errs[n]));
+    return Object.keys(errs);
+  }
+
+  if (compose) {
+    compose.addEventListener("submit", e => {
+      const bad = check();
+      if (bad.length > 0) {
+        e.preventDefault();
+        compose.querySelector(`[name="${bad[0]}"]`).focus();
+        return;
+      }
+      tick("step-compose");
     });
   }
 })();

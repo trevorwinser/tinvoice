@@ -1,0 +1,114 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"testing"
+	"testing/fstest"
+)
+
+func TestPerClientNumbering(t *testing.T) {
+	db := migrated(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, _ := db.GetSettings(ctx)
+	st.NumberFormat = "{CLIENT}-{YYYY}-{SEQ:3}"
+	db.UpdateSettings(ctx, st)
+
+	acme, _ := db.CreateClient(ctx, Client{Name: "Acme", Code: "acme"}, tInv) // stored uppercase
+	beta, _ := db.CreateClient(ctx, Client{Name: "Beta", Code: "BETA"}, tInv)
+	none, _ := db.CreateClient(ctx, Client{Name: "No Code"}, tInv)
+	if acme.Code != "ACME" {
+		t.Errorf("code = %q", acme.Code)
+	}
+
+	// Each client counts from 1 on its own (and per year).
+	got := []string{
+		mustFinalize(t, db, dir, issued(t, db, acme.ID, "2026-03-01"), tInv),
+		mustFinalize(t, db, dir, issued(t, db, beta.ID, "2026-03-01"), tInv),
+		mustFinalize(t, db, dir, issued(t, db, acme.ID, "2026-03-02"), tInv),
+		mustFinalize(t, db, dir, issued(t, db, acme.ID, "2027-01-05"), tInv),
+	}
+	want := []string{"ACME-2026-001", "BETA-2026-001", "ACME-2026-002", "ACME-2027-001"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("number %d = %s, want %s", i, got[i], want[i])
+		}
+	}
+	if n, _ := db.NextSeq(ctx, acme.ID, 2026); n != 3 {
+		t.Errorf("acme next = %d", n)
+	}
+	if n, _ := db.NextSeq(ctx, 0, 2026); n != 1 {
+		t.Errorf("shared sequence moved to %d", n)
+	}
+
+	// A client without a code can't be finalized; nothing is used.
+	id := issued(t, db, none.ID, "2026-03-01")
+	if _, err := db.Finalize(ctx, id, tInv, dir, fakePDF); !errors.Is(err, ErrNoClientCode) {
+		t.Errorf("no code: %v", err)
+	}
+
+	// A per-client next number.
+	db.SetNextSeq(ctx, beta.ID, 2026, 40)
+	if n := mustFinalize(t, db, dir, issued(t, db, beta.ID, "2026-04-01"), tInv); n != "BETA-2026-040" {
+		t.Errorf("beta after next = %s", n)
+	}
+}
+
+func TestClientCodeRules(t *testing.T) {
+	db := migrated(t)
+	ctx := context.Background()
+	acme, _ := db.CreateClient(ctx, Client{Name: "Acme", Code: "ACME"}, tInv)
+	if _, err := db.CreateClient(ctx, Client{Name: "Acme 2", Code: "acme"}, tInv); !errors.Is(err, ErrCodeTaken) {
+		t.Errorf("duplicate on create: %v", err)
+	}
+	beta, _ := db.CreateClient(ctx, Client{Name: "Beta"}, tInv)
+	beta.Code = "ACME"
+	if err := db.UpdateClient(ctx, beta, tInv); !errors.Is(err, ErrCodeTaken) {
+		t.Errorf("duplicate on update: %v", err)
+	}
+	// Many clients may have no code.
+	if _, err := db.CreateClient(ctx, Client{Name: "Gamma"}, tInv); err != nil {
+		t.Error(err)
+	}
+
+	// Free to change until an invoice is issued, then locked.
+	acme.Code = "ACM"
+	if err := db.UpdateClient(ctx, acme, tInv); err != nil {
+		t.Fatal(err)
+	}
+	mustFinalize(t, db, t.TempDir(), issued(t, db, acme.ID, "2026-03-01"), tInv)
+	if locked, _ := db.ClientHasIssued(ctx, acme.ID); !locked {
+		t.Error("ClientHasIssued = false")
+	}
+	acme.Code = "ACME"
+	if err := db.UpdateClient(ctx, acme, tInv); !errors.Is(err, ErrCodeLocked) {
+		t.Errorf("locked: %v", err)
+	}
+	acme.Code, acme.Name = "acm", "Acme Renamed" // same code, other edits fine
+	if err := db.UpdateClient(ctx, acme, tInv); err != nil {
+		t.Errorf("same code: %v", err)
+	}
+}
+
+// Upgrading keeps the existing next numbers as the shared sequence.
+func TestMigration2KeepsSequences(t *testing.T) {
+	db, _ := openTemp(t)
+	ctx := context.Background()
+	init1, _ := fs.ReadFile(Migrations, "0001_init.sql")
+	if _, err := Migrate(ctx, db.W, fstest.MapFS{"0001_init.sql": {Data: init1}}, MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.ExecContext(ctx, "INSERT INTO number_sequences (scope, next_seq) VALUES (2026, 8), (0, 3)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Migrate(ctx, db.W, Migrations, MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for scope, want := range map[int]int64{2026: 8, 0: 3, 2027: 1} {
+		if n, err := db.NextSeq(ctx, 0, scope); err != nil || n != want {
+			t.Errorf("scope %d: %d %v, want %d", scope, n, err, want)
+		}
+	}
+}

@@ -55,6 +55,7 @@ type invoiceFormData struct {
 	DefaultKind string
 	DefaultUnit string
 	DefaultTax  string
+	Units       []string // suggestions for the unit boxes
 }
 
 type invoiceForm struct {
@@ -130,6 +131,10 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 	d := invoiceFormData{ID: id, Clients: opts, Rows: rows, TemplateRow: blankRows(1, st)[0], Currency: cur, Totals: totals,
 		Unsaved:     r.Method == http.MethodPost,
 		DefaultKind: st.DefaultLineKind, DefaultUnit: st.DefaultUnit, DefaultTax: money.PercentInput(st.DefaultTaxBP)}
+	if d.Units, err = s.Store.Units(r.Context(), st.DefaultUnit); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	v := view{Nav: "invoices", Form: f.values(), Errors: errs, Data: d}
 	if len(errs) == 0 {
 		v.Flash = flash(r)

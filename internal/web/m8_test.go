@@ -149,3 +149,90 @@ func TestSendChecklistEdges(t *testing.T) {
 		t.Errorf("csp = %q", csp)
 	}
 }
+
+func clientValues(name, code string) url.Values {
+	return url.Values{"name": {name}, "code": {code}, "emails": {""}}
+}
+
+func TestClientCodesAndNumbers(t *testing.T) {
+	e, b := signedIn(t)
+	ctx := context.Background()
+
+	// Optional while the format has no {CLIENT}.
+	expect(t, b.post("/clients", clientValues("No Code Ltd", "")), 303, "")
+	r := b.post("/clients", clientValues("Bad", "a"))
+	expect(t, r, 422, "")
+	contains(t, r, "Use 2 to 10 letters or digits")
+
+	// Switch to per-client numbers: Settings hides the shared next number.
+	v := invoicingValues(map[string]string{"number_format": "{CLIENT}-{YYYY}-{SEQ:3}"})
+	expect(t, b.post("/settings/invoicing", v), 303, "/settings/invoicing?done=saved")
+	r = b.get("/settings/invoicing")
+	contains(t, r, "ACME-2026-001", "set a client's code")
+	notContains(t, r, `id="next_seq"`)
+
+	// Now a code is required, unique, and stored uppercase.
+	r = b.post("/clients", clientValues("Thin Ice Management", ""))
+	expect(t, r, 422, "")
+	contains(t, r, "Give this client a code")
+	r = b.post("/clients", clientValues("Thin Ice Management", "tim"))
+	expect(t, r, 303, "")
+	tim := idFrom(t, r.location, "/clients/", "?done=created")
+	r = b.post("/clients", clientValues("Tim Hortons", "TIM"))
+	expect(t, r, 422, "")
+	contains(t, r, "Another client already uses this code.")
+
+	// The edit page shows the client's next number; it can be set.
+	edit := fmt.Sprintf("/clients/%d", tim)
+	r = b.get(edit + "/edit")
+	contains(t, r, `value="TIM"`, "TIM-2026-001", `id="next_seq"`)
+	form := clientValues("Thin Ice Management", "TIM")
+	form.Set("next_seq", "7")
+	expect(t, b.post(edit, form), 303, edit+"?done=saved")
+	if n, _ := e.db.NextSeq(ctx, tim, 2026); n != 7 {
+		t.Errorf("next = %d", n)
+	}
+
+	// Finalizing uses the code; then the code is locked.
+	r = b.post("/invoices", invoiceValues(tim, "2026-03-01", "", "fixed|Fee|||100|0"))
+	p := fmt.Sprintf("/invoices/%d", idFrom(t, r.location, "/invoices/", "?done=saved"))
+	contains(t, b.get(p+"/finalize"), "Finalize as TIM-2026-007")
+	b.post(p+"/finalize", url.Values{})
+	contains(t, b.get(p), "TIM-2026-007")
+	contains(t, b.get(edit+"/edit"), "readonly", "so it can't change")
+	r = b.post(edit, clientValues("Thin Ice Management", "TIMX"))
+	expect(t, r, 422, "")
+	contains(t, r, "can&#39;t change")
+
+	// A client with no code can't be finalized until it has one.
+	clients, _ := e.db.ListClients(ctx, store.ClientFilter{Q: "No Code"})
+	r = b.post("/invoices", invoiceValues(clients[0].ID, "2026-03-01", "", "fixed|Fee|||100|0"))
+	p = fmt.Sprintf("/invoices/%d", idFrom(t, r.location, "/invoices/", "?done=saved"))
+	r = b.get(p + "/finalize")
+	contains(t, r, "this client has none yet", fmt.Sprintf("/clients/%d/edit", clients[0].ID))
+	notContains(t, r, "Finalize as")
+	expect(t, b.post(p+"/finalize", url.Values{}), 422, "")
+}
+
+func TestSendPanelExtras(t *testing.T) {
+	e, b := signedIn(t)
+	ctx := context.Background()
+	p, _ := harborInvoice(t, e, b)
+
+	// Step 3 is one button, no checkbox; the client-side checks have their slots.
+	r := b.get(p)
+	contains(t, r, "3. I&#39;ve sent it from Gmail", `data-for="to"`, `data-for="subject"`)
+	notContains(t, r, `type="checkbox" name="sent"`)
+
+	// BCC on without a business email: a warning, and saving still works.
+	st, _ := e.db.GetSettings(ctx)
+	st.BusinessEmail = ""
+	e.db.UpdateSettings(ctx, st)
+	contains(t, b.get("/settings/email"), "alert warning", "BCC myself")
+
+	// Units: the default, then units already used.
+	lake := newClient(t, e, store.Client{Name: "Lakeside Clinic"})
+	b.post("/invoices", invoiceValues(lake.ID, "2026-03-01", "", "rate|Visits|2|visits|50|0", "rate|Calls|1|calls|50|0", "rate|Calls|1|Calls|50|0"))
+	r = b.get("/invoices/new")
+	contains(t, r, `list="unit-options"`, `<datalist id="unit-options"><option value="hrs"></option><option value="calls"></option><option value="visits"></option></datalist>`)
+}

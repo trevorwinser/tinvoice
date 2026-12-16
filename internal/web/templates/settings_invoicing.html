@@ -15,9 +15,13 @@
           <div class="field{{if .Errors.number_format}} has-error{{end}}">
             <label for="number_format">Number format</label>
             <input type="text" id="number_format" name="number_format" value="{{.Form.number_format}}" class="mono" spellcheck="false">
-            <span class="hint"><code>{YYYY}</code> year, <code>{YY}</code> 2-digit year, <code>{MM}</code> month, <code>{SEQ}</code> sequence, <code>{SEQ:3}</code> sequence padded to 3 digits. With a year in the format, numbering restarts each year.</span>
+            <span class="hint"><code>{YYYY}</code> year, <code>{YY}</code> 2-digit year, <code>{MM}</code> month, <code>{SEQ}</code> sequence, <code>{SEQ:3}</code> sequence padded to 3 digits, <code>{CLIENT}</code> the client's code. With a year in the format, numbering restarts each year. With <code>{CLIENT}</code>, each client counts from 1 on its own, e.g. <code>{CLIENT}-{YYYY}-{SEQ:3}</code>.</span>
             {{template "field-error" .Errors.number_format}}
           </div>
+          {{if .Data.PerClient}}
+          <input type="hidden" name="next_seq" value="{{.Form.next_seq}}">
+          <p class="hint">Numbers look like <strong class="mono">{{.Data.NextNumber}}</strong> for a client coded {{exampleCode}}. Each client counts on its own: set a client's code, and its next number if you're moving from another app, on the client's edit page.</p>
+          {{else}}
           <div class="field{{if .Errors.next_seq}} has-error{{end}}">
             <label for="next_seq">Next number{{.Data.ScopeLabel}}</label>
             <input type="number" id="next_seq" name="next_seq" value="{{.Form.next_seq}}" min="1" step="1" inputmode="numeric">
@@ -27,6 +31,7 @@
             <label class="check"><input type="checkbox" name="confirm_lower" value="1"> Yes, use a lower number</label>
             {{end}}
           </div>
+          {{end}}
         </div>
       </section>
 

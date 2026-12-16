@@ -262,6 +262,7 @@ type invoicingData struct {
 	CurrentNext int64
 	ScopeLabel  string // "for 2026" or ""
 	NeedConfirm bool
+	PerClient   bool // the format has {CLIENT}: next numbers are set per client
 }
 
 func invoicingForm(st store.Settings, next int64) map[string]string {
@@ -280,12 +281,18 @@ func invoicingForm(st store.Settings, next int64) map[string]string {
 
 func (s *server) invoicingData(f invoice.NumberFormat, next, current int64) invoicingData {
 	today := s.today()
-	d := invoicingData{NextNumber: f.Format(next, today), CurrentNext: current}
+	d := invoicingData{NextNumber: f.Format(next, today, exampleCode), CurrentNext: current, PerClient: f.PerClient()}
+	if d.PerClient {
+		d.NextNumber = f.Format(1, today, exampleCode)
+	}
 	if f.Yearly() {
 		d.ScopeLabel = fmt.Sprintf(" for %d", today.Year())
 	}
 	return d
 }
+
+// exampleCode stands in for a client's code in previews.
+const exampleCode = "ACME"
 
 func (s *server) today() date.Date { return date.Today(s.Now(), s.Location) }
 
@@ -300,7 +307,7 @@ func (s *server) invoicingPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, fmt.Errorf("stored number format: %w", err))
 		return
 	}
-	next, err := s.Store.NextSeq(r.Context(), f.Scope(s.today()))
+	next, err := s.Store.NextSeq(r.Context(), 0, f.Scope(s.today()))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -357,9 +364,13 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 	// The next number: it applies to the current scope of the (new) format.
 	var current int64
 	var data invoicingData
-	if e["number_format"] == "" {
+	if e["number_format"] == "" && f.PerClient() {
+		// Each client counts on its own; their next numbers are on the client pages.
+		delete(e, "next_seq")
+		data = s.invoicingData(f, 1, 1)
+	} else if e["number_format"] == "" {
 		scope := f.Scope(s.today())
-		if current, err = s.Store.NextSeq(ctx, scope); err != nil {
+		if current, err = s.Store.NextSeq(ctx, 0, scope); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
@@ -390,8 +401,8 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if next != current {
-		if err := s.Store.SetNextSeq(ctx, f.Scope(s.today()), next); err != nil {
+	if next != current && !f.PerClient() {
+		if err := s.Store.SetNextSeq(ctx, 0, f.Scope(s.today()), next); err != nil {
 			s.serverError(w, r, err)
 			return
 		}

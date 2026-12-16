@@ -13,6 +13,28 @@
         <span class="hint">The company or person you bill.</span>
         {{template "field-error" .Errors.name}}
       </div>
+      <div class="field{{if .Errors.code}} has-error{{end}}">
+        <label for="code">Invoice code{{if not .Data.PerClient}} <span class="muted">(optional)</span>{{end}}</label>
+        {{if .Data.CodeLocked}}{{if .Form.code}}
+        <input type="text" id="code" name="code" value="{{.Form.code}}" class="mono" readonly>
+        <span class="hint">This code is in invoices you've issued, so it can't change.</span>
+        {{else}}
+        <input type="text" id="code" name="code" value="" class="mono code-input" maxlength="10" autocapitalize="characters" spellcheck="false" placeholder="ACME">
+        {{end}}{{else}}
+        <input type="text" id="code" name="code" value="{{.Form.code}}" class="mono code-input" maxlength="10" autocapitalize="characters" spellcheck="false" placeholder="ACME">
+        {{end}}
+        <span class="hint">2–10 letters or digits, unique to this client.{{if .Data.PerClient}} Your invoice numbers include it, e.g. <span class="mono">{{.Data.NextNumber}}</span>.{{else}} Add <code>{CLIENT}</code> to the number format in Settings → Invoicing to put it in invoice numbers.{{end}}</span>
+        {{template "field-error" .Errors.code}}
+      </div>
+      {{if and .Data.PerClient .Data.ID}}
+      <div class="field{{if .Errors.next_seq}} has-error{{end}}">
+        <label for="next_seq">Next invoice number{{.Data.ScopeLabel}}</label>
+        <input type="number" id="next_seq" name="next_seq" value="{{.Form.next_seq}}" min="1" step="1" inputmode="numeric">
+        {{with .Data.NextNumber}}<span class="hint">This client's next invoice will be <strong class="mono">{{.}}</strong>. Moving from another app? Set this to continue the client's numbering.</span>{{end}}
+        {{template "field-error" .Errors.next_seq}}
+        {{if .Data.NeedConfirm}}<label class="check"><input type="checkbox" name="confirm_lower" value="1"> Yes, use a lower number</label>{{end}}
+      </div>
+      {{end}}
       <div class="field{{if .Errors.contact_name}} has-error{{end}}">
         <label for="contact_name">Contact person</label>
         <input type="text" id="contact_name" name="contact_name" value="{{.Form.contact_name}}">

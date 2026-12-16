@@ -81,9 +81,12 @@ WHERE id = 1`,
 
 // NextSeq is the next sequence value for a numbering scope (design §5.3):
 // 1 when nothing has been issued in it yet.
-func (db *DB) NextSeq(ctx context.Context, scope int) (int64, error) {
+// clientID is 0 for the shared sequence, or the client's ID when the format
+// has {CLIENT}.
+func (db *DB) NextSeq(ctx context.Context, clientID int64, scope int) (int64, error) {
 	var n int64
-	err := db.R.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE scope = ?", scope).Scan(&n)
+	err := db.R.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE client_id = ? AND scope = ?",
+		clientID, scope).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 1, nil
 	}
@@ -91,12 +94,12 @@ func (db *DB) NextSeq(ctx context.Context, scope int) (int64, error) {
 }
 
 // SetNextSeq sets the "next number" for a scope (PRD S3).
-func (db *DB) SetNextSeq(ctx context.Context, scope int, next int64) error {
+func (db *DB) SetNextSeq(ctx context.Context, clientID int64, scope int, next int64) error {
 	if next < 1 {
 		return errors.New("the next number must be 1 or more")
 	}
-	_, err := db.W.ExecContext(ctx, `INSERT INTO number_sequences (scope, next_seq) VALUES (?, ?)
-ON CONFLICT (scope) DO UPDATE SET next_seq = excluded.next_seq`, scope, next)
+	_, err := db.W.ExecContext(ctx, `INSERT INTO number_sequences (client_id, scope, next_seq) VALUES (?, ?, ?)
+ON CONFLICT (client_id, scope) DO UPDATE SET next_seq = excluded.next_seq`, clientID, scope, next)
 	return err
 }
 

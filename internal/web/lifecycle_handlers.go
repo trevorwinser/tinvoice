@@ -119,6 +119,7 @@ type confirmData struct {
 	NextNumber string // the number it's expected to get
 	Error      string
 	ThenSend   bool // finalizing to send through Gmail: return to the send panel
+	NoCode     bool // the client needs an invoice code first
 }
 
 // nextNumber previews the number inv would get if finalized now.
@@ -131,11 +132,23 @@ func (s *server) nextNumber(ctx context.Context, inv store.Invoice) (string, err
 	if err != nil {
 		return "", err
 	}
-	seq, err := s.Store.NextSeq(ctx, f.Scope(inv.IssueDate))
+	var seqClient int64
+	code := ""
+	if f.PerClient() {
+		c, err := s.Store.GetClient(ctx, inv.ClientID)
+		if err != nil {
+			return "", err
+		}
+		if c.Code == "" {
+			return "", nil // finalizing will ask for a code
+		}
+		seqClient, code = c.ID, c.Code
+	}
+	seq, err := s.Store.NextSeq(ctx, seqClient, f.Scope(inv.IssueDate))
 	if err != nil {
 		return "", err
 	}
-	return f.Format(seq, inv.IssueDate), nil
+	return f.Format(seq, inv.IssueDate, code), nil
 }
 
 func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice, action, problem string) {
@@ -155,10 +168,12 @@ func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status in
 			problem = store.ErrNoLines.Error()
 		case v.Total < 0:
 			problem = store.ErrNegativeTotal.Error()
+		case next == "":
+			problem = store.ErrNoClientCode.Error()
 		}
 	}
 	d := confirmData{Inv: inv, View: v, Action: action, NextNumber: next, Error: problem,
-		ThenSend: r.FormValue("then") == "send"}
+		ThenSend: r.FormValue("then") == "send", NoCode: problem == store.ErrNoClientCode.Error()}
 	s.render(w, r, status, "invoice_confirm", view{Nav: "invoices", Data: d})
 }
 
@@ -204,7 +219,8 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invo
 		return true
 	case errors.Is(err, store.ErrNotDraft):
 		s.notDraft(w, r, inv.ID)
-	case errors.Is(err, store.ErrNoLines), errors.Is(err, store.ErrNegativeTotal), errors.As(err, &taken):
+	case errors.Is(err, store.ErrNoLines), errors.Is(err, store.ErrNegativeTotal), errors.Is(err, store.ErrNoClientCode),
+		errors.As(err, &taken):
 		s.renderConfirm(w, r, http.StatusUnprocessableEntity, inv, action, err.Error())
 	default:
 		s.serverError(w, r, err)

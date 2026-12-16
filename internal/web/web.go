@@ -179,11 +179,12 @@ func (s *server) parsePages() map[string]*template.Template {
 			}
 			return money.Format(m, c)
 		},
-		"input": money.Input,
-		"qty":   money.FormatQuantity,
-		"pct":   money.FormatPercent,
-		"add":   func(a, b int) int { return a + b },
-		"join":  strings.Join,
+		"input":       money.Input,
+		"qty":         money.FormatQuantity,
+		"pct":         money.FormatPercent,
+		"add":         func(a, b int) int { return a + b },
+		"join":        strings.Join,
+		"exampleCode": func() string { return exampleCode },
 		// datetime shows a moment as local YYYY-MM-DD HH:MM (PRD §11.2).
 		"datetime": func(t time.Time) string { return t.In(s.Location).Format("2006-01-02 15:04") },
 	}

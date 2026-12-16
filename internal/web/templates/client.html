@@ -22,6 +22,7 @@
 
 <section class="card">
   <dl class="details">
+    {{with $c.Code}}<dt>Invoice code</dt><dd class="mono">{{.}}</dd>{{end}}
     <dt>Contact</dt><dd>{{with $c.ContactName}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
     <dt>Email</dt><dd>{{range $i, $e := $c.Emails}}{{if $i}}<br>{{end}}<a href="mailto:{{$e}}">{{$e}}</a>{{else}}<span class="muted">— add one before sending invoices</span>{{end}}</dd>
     <dt>Billing address</dt><dd class="pre-line">{{with $c.BillingAddress}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>

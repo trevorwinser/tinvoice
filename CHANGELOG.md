@@ -13,6 +13,14 @@ All notable changes to tinvoice are recorded here. The format follows
 - Confirming "sent" before downloading the PDF or opening Gmail asks first, but lets you go ahead.
 - Once sent, the invoice shows its send record: the time of each step, the recipients, the subject, and whether it went through the checklist or was marked sent by hand.
 - Drafts have a "Finalize & send" button that finalizes and returns you to the send panel.
+- Per-client invoice numbers: give each client a unique code (e.g. ACME) and use `{CLIENT}` in the number format, such as `{CLIENT}-{YYYY}-{SEQ:3}`. Each client then counts from 1, and its next number is set on the client's page. A code can't change once it's on an issued invoice.
+- The unit box on invoice lines suggests your default unit and the units you've used before.
+- Settings → Email warns when "BCC myself" is on but no business email is set.
+
+### Changed
+
+- Step 3 of the send checklist is a single "I've sent it from Gmail" button instead of a checkbox.
+- Problems with the recipients or subject are shown on the invoice page before Gmail opens, instead of in the new tab.
 
 ## [0.5.0] - 2026-12-16
 

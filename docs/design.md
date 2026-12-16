@@ -131,6 +131,7 @@ CREATE TABLE sessions (
 CREATE TABLE clients (
   id              INTEGER PRIMARY KEY,
   name            TEXT NOT NULL,
+  code            TEXT UNIQUE,                         -- for {CLIENT} in numbers; uppercase, 2–10 chars; NULL = none (migration 0002)
   contact_name    TEXT NOT NULL DEFAULT '',
   emails          TEXT NOT NULL DEFAULT '[]',          -- JSON array of strings
   billing_address TEXT NOT NULL DEFAULT '',
@@ -143,9 +144,11 @@ CREATE TABLE clients (
   updated_at      TEXT NOT NULL
 );
 
-CREATE TABLE number_sequences (                        -- one row per year (or 0 if format has no {YYYY})
-  scope     INTEGER PRIMARY KEY,
-  next_seq  INTEGER NOT NULL
+CREATE TABLE number_sequences (                        -- one row per (client, year); migration 0002 added client_id
+  client_id INTEGER NOT NULL DEFAULT 0,                -- 0 = the shared sequence; a client's ID with {CLIENT}
+  scope     INTEGER NOT NULL,                          -- issue year, or 0 if the format has no year
+  next_seq  INTEGER NOT NULL,
+  PRIMARY KEY (client_id, scope)
 );
 
 CREATE TABLE invoices (
@@ -267,10 +270,11 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 
 - The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to at least n digits, 1–9). It must contain `{SEQ}` exactly once. Other characters are limited to letters, digits, `-`, `_` and `.`, because the number is also the PDF's file name; the format is at most 40 characters.
 - **Scope:** if the format contains `{YYYY}` or `{YY}`, the sequence restarts every year (`scope` = issue-date year). Otherwise there's one running sequence (`scope = 0`).
+- **Per-client numbers:** `{CLIENT}` puts the client's code into the number (e.g. `{CLIENT}-{YYYY}-{SEQ:3}` → `ACME-2026-001`), and each client then has its own sequence (`client_id` = the client's ID; otherwise 0). Codes are 2–10 letters or digits, stored uppercase and unique, so numbers can't collide between clients. With `{CLIENT}` in the format a client needs a code to be saved, and an invoice for a client without one can't be finalized (the confirmation page links to the client). A code is locked once the client has a finalized invoice, so issued numbers keep their meaning and a freed code can't be reused into a clash.
 - Finalizing runs in a single `BEGIN IMMEDIATE` transaction: read `next_seq` for the scope (default 1), format the number, write the invoice, then increment. The `UNIQUE(number)` constraint is a last line of defense.
 - Finalizing is refused for a draft with no lines or a total below zero. If the next number is already on an invoice (only possible after lowering "Next number"), it's refused with a message pointing to Settings → Invoicing, and nothing changes.
 - The PDF is rendered and written inside the transaction. If either fails, the transaction rolls back: the invoice stays a draft and the number stays unused. If the commit itself fails after the file is written, the file is removed.
-- The "Next number" setting (S3) edits `next_seq` for the current scope (today's year, for a yearly format). Lowering it needs an explicit confirmation, and a value whose number is already on an invoice is refused.
+- The "Next number" setting (S3) edits `next_seq` for the current scope (today's year, for a yearly format). Lowering it needs an explicit confirmation, and a value whose number is already on an invoice is refused. With `{CLIENT}` the setting moves to each client's edit page, with the same checks.
 
 ## 6. Gmail send flow (PRD E1/E2/E5)
 
@@ -304,11 +308,11 @@ https://mail.google.com/mail/?view=cm&fs=1&tf=1
 
 Every value is query-escaped with `url.Values` (spaces become `+`). The M0 spike confirmed in Gmail that this works: multiple To addresses, Cc and Bcc are all filled in, and the subject and body keep `&`, `#`, `+`, `%`, line breaks and non-ASCII characters (`ë`, `€`, `—`, curly quotes) exactly. Using a form post means this step works and gets recorded without JavaScript; `target="_blank"` keeps tinvoice open in the original tab. If the finished URL is longer than about 8,000 characters, the page shows an error asking you to shorten the body (in practice an invoice email is around 500 characters).
 
-**Step 3: Sent.** Ticking the checkbox submits `POST /invoices/{id}/send/confirm`. If `pdf_downloaded_at` or `compose_opened_at` is empty, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are set, the invoice is marked sent with `sent_method='checklist'`.
+**Step 3: Sent.** A single button, "I've sent it from Gmail", submits `POST /invoices/{id}/send/confirm`; there's no checkbox, since this isn't something to toggle. If `pdf_downloaded_at` or `compose_opened_at` is empty, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are set, the invoice is marked sent with `sent_method='checklist'`.
 
 **Checklist state** is just whether those three columns are set. Steps 1 and 2 can be repeated before step 3, and each repeat overwrites the time (and the recipients and subject). Once the invoice is sent, the send panel becomes a read-only **send record**: the step times, the recipients, the subject and the method. The PDF can still be downloaded (PRD E4) without changing the record. Re-sending isn't supported in v1; follow-ups are replies in the Gmail thread.
 
-**Panel defaults:** To is the client's current email addresses, BCC me follows the setting (and is offered only when the business email is set), and the subject and body are rendered from the templates; all are editable. **Script (`app.js`):** steps 1 and 2 are ticked as soon as they're clicked, since step 2 answers in the new tab; ticking step 3 submits it. Without JavaScript, step 3 has a **Mark as sent** button. If the compose form is rejected (no recipient, a bad address, an empty subject, a URL that's too long), the new tab shows the invoice page with the problems marked.
+**Panel defaults:** To is the client's current email addresses, BCC me follows the setting (and is offered only when the business email is set), and the subject and body are rendered from the templates; all are editable. **Script (`app.js`):** steps 1 and 2 are ticked as soon as they're clicked, since step 2 answers in the new tab; ticking step 3 submits it. Without JavaScript, step 3 has a **Mark as sent** button. `app.js` checks the recipients, subject and length before opening Gmail and shows any problem next to the field, on the same page. The server checks again; if it still rejects the form (or without JavaScript), the new tab shows the invoice page with the problems marked. "BCC me" with no business email set shows a warning on Settings → Email (saving still works), and the send panel offers no BCC option.
 
 **CSP:** `form-action` allows `https://mail.google.com` (the compose redirect) and `https://accounts.google.com` (where Gmail sends you if you're signed out), because browsers apply `form-action` to the redirects that follow a form post.
 
@@ -386,6 +390,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 - Rows with no description, quantity or price are ignored. A fixed line's quantity and unit are discarded on save. Drafts may have no lines; finalizing will require at least one (M7).
 - A rate line needs a quantity above 0 and a rate of 0 or more. A credit is a fixed line with a negative amount, so each discount or refund reads as one clear line.
 - Pressing Enter in a field saves the draft.
+- The unit box suggests units (an HTML `datalist`): the default unit first, then units already used on lines, most used first. Any other text can be typed, and it's suggested from then on.
 - Leaving the form with unsaved changes (a link, the back button, reload or closing the tab) asks the browser to confirm, via `beforeunload`. Browsers show their own wording. A form re-shown after a failed save or "Add 5 more rows" counts as unsaved from the start (`data-unsaved`). Without JavaScript there is no warning.
 - Duplicating copies client, lines, discount, notes and terms into a draft dated today, with the due date from the client's current terms; a fixed-amount discount is dropped if the currency has changed.
 - Live totals (`calc.js`) port `money` and `invoice.Calculate` to BigInt; `internal/invoice/testdata/calc_fixtures.json` is run by both the Go tests and `node --test` in CI.

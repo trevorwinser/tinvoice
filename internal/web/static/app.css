@@ -214,6 +214,7 @@ button.link:hover { background: none; color: var(--accent-hover); text-decoratio
 }
 .alert.error { background: var(--danger-bg); color: var(--danger); border-color: #f5c2bd; }
 .alert.success { background: var(--success-bg); color: var(--success); border-color: #b5e3c7; }
+.alert.warning { background: #fff4d6; color: #6b4a00; border-color: #f0d68a; }
 .alert.info { background: var(--info-bg); border-color: #c9dafa; }
 
 /* ---------- definition lists / tables ---------- */
@@ -382,4 +383,4 @@ button.danger:hover { background: #8f1c13; }
 .checklist .step.done .tick::after { content: "✓"; color: #fff; font-size: 0.8rem; font-weight: 700; position: absolute; inset: 0; display: grid; place-items: center; }
 .checklist .step-time { color: var(--muted); font-size: 0.85rem; }
 .checklist label.check { margin: 0; }
-.js #confirm-sent { display: none; }
+[hidden] { display: none !important; }

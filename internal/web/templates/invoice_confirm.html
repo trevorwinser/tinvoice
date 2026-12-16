@@ -35,7 +35,11 @@
     <a href="/invoices/{{$inv.ID}}">Cancel</a>
   </form>
   {{else}}
-  <div class="actions"><a class="button" href="/invoices/{{$inv.ID}}/edit">Edit draft</a> <a href="/invoices/{{$inv.ID}}">Back</a></div>
+  <div class="actions">
+    {{if $d.NoCode}}<a class="button" href="/clients/{{$inv.ClientID}}/edit">Edit client</a>
+    {{else}}<a class="button" href="/invoices/{{$inv.ID}}/edit">Edit draft</a>{{end}}
+    <a href="/invoices/{{$inv.ID}}">Back</a>
+  </div>
   {{end}}
 </section>
 {{end}}
