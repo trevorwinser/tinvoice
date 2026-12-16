@@ -6,6 +6,10 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- README: explains why an app set to the `latest` tag doesn't pick up new releases, and recommends version tags.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added
