@@ -1,0 +1,3 @@
+﻿invoice_number,client,paid_on,amount,currency,method,note
+INV-2026-003,Harbor Cafe,2026-04-05,400.00,USD,e-transfer,
+INV-2026-003,Harbor Cafe,2026-04-20,600.00,USD,e-transfer,

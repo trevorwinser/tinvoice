@@ -30,6 +30,8 @@ zfs list -o name,mountpoint | grep tinvoice      # e.g. Pool/Apps/tinvoice  /mnt
 
 Go to **Data Protection → Periodic Snapshot Tasks → Add**, choose the `tinvoice` dataset, and pick a schedule. Daily with 30-day retention is a reasonable start. tinvoice uses SQLite in WAL mode, so a snapshot taken while the app is running restores cleanly.
 
+For a copy kept somewhere else, **Settings → Export & backup → Download backup** saves a zip of the database, logo and PDFs. [RESTORE.md](RESTORE.md) explains restoring from either.
+
 ### 3. Install the app
 
 1. Go to **Apps → Discover Apps**, open the **⋮** menu (top right) and choose **Install via YAML**.
@@ -112,6 +114,7 @@ Logs are under **Apps → tinvoice → Logs**.
 - [Product requirements](docs/prd.md)
 - [Design](docs/design.md)
 - [Implementation plan](docs/plan.md)
+- [Restoring from a backup or snapshot](RESTORE.md)
 
 ## Development
 

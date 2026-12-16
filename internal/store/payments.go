@@ -142,6 +142,54 @@ GROUP BY lower(method) ORDER BY count(*) DESC, lower(method) LIMIT 20`)
 	return out, rows.Err()
 }
 
+// PaymentRecord is a payment with its invoice's number, client and
+// currency, for the payments export.
+type PaymentRecord struct {
+	Payment
+	Number   string
+	Client   string
+	Currency string
+}
+
+// ListPaymentRecords returns the payments dated from..to (either may be
+// zero for open-ended), oldest first.
+func (db *DB) ListPaymentRecords(ctx context.Context, from, to date.Date) ([]PaymentRecord, error) {
+	q := `SELECT p.id, p.invoice_id, p.paid_on, p.amount_minor, p.method, p.note, p.created_at, i.number, c.name, i.currency
+FROM payments p JOIN invoices i ON i.id = p.invoice_id JOIN clients c ON c.id = i.client_id WHERE 1=1`
+	var args []any
+	if !from.IsZero() {
+		q += " AND p.paid_on >= ?"
+		args = append(args, from.String())
+	}
+	if !to.IsZero() {
+		q += " AND p.paid_on <= ?"
+		args = append(args, to.String())
+	}
+	rows, err := db.R.QueryContext(ctx, q+" ORDER BY p.paid_on, p.id", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PaymentRecord
+	for rows.Next() {
+		var r PaymentRecord
+		var paidOn, created string
+		var amount int64
+		if err := rows.Scan(&r.ID, &r.InvoiceID, &paidOn, &amount, &r.Method, &r.Note, &created, &r.Number, &r.Client, &r.Currency); err != nil {
+			return nil, err
+		}
+		r.Amount = money.Minor(amount)
+		if r.PaidOn, err = date.Parse(paidOn); err != nil {
+			return nil, err
+		}
+		if r.CreatedAt, err = parseTS(created); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ---------- dashboard (PRD D1) ----------
 
 // Totals are the dashboard figures in one currency.

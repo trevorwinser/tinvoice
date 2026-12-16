@@ -275,7 +275,7 @@ func TestSettingsEmail(t *testing.T) {
 
 func TestSettingsAbout(t *testing.T) {
 	_, b := signedIn(t)
-	contains(t, b.get("/settings/about"), "v-test", "UTC", "/data", "2026-12-15 12:00")
+	contains(t, b.get("/settings/about"), "v-test", "UTC", "2026-12-15 12:00")
 }
 
 func TestClientsFlow(t *testing.T) {

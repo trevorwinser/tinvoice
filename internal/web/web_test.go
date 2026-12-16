@@ -8,6 +8,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -40,6 +41,7 @@ type env struct {
 	srv     *httptest.Server
 	db      *store.DB
 	clock   *testClock
+	dataDir string
 	uploads string
 	pdfs    string
 }
@@ -58,15 +60,18 @@ func newEnv(t *testing.T) *env {
 	clock := &testClock{t: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
 	lim := auth.NewLimiter()
 	lim.Now = clock.Now
-	uploads, pdfs := t.TempDir(), t.TempDir()
+	dataDir := t.TempDir()
+	uploads, pdfs := filepath.Join(dataDir, "uploads"), filepath.Join(dataDir, "pdfs")
+	os.Mkdir(uploads, 0o755)
+	os.Mkdir(pdfs, 0o755)
 	h := New(Deps{
 		Store: db, Version: "v-test", SessionTTL: 24 * time.Hour,
 		Limiter: lim, PasswordParams: cheapParams, Now: clock.Now,
-		DataDir: "/data", UploadsDir: uploads, PDFsDir: pdfs,
+		DataDir: dataDir, UploadsDir: uploads, PDFsDir: pdfs,
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, db: db, clock: clock, uploads: uploads, pdfs: pdfs}
+	return &env{t: t, srv: srv, db: db, clock: clock, uploads: uploads, pdfs: pdfs, dataDir: dataDir}
 }
 
 // browser is a client with its own cookie jar that doesn't follow redirects.

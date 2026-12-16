@@ -1,0 +1,60 @@
+{{define "title"}}Export &amp; backup{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  {{template "settings-nav" .Section}}
+  <div>
+    <section class="card">
+      <h2>Export to CSV</h2>
+      <p>For your accountant or tax return. The files open in Google Sheets or Excel with dates as YYYY-MM-DD and amounts as plain numbers. Drafts are left out. Leave the dates empty to export everything.</p>
+
+      <form method="get" action="/export/invoices.csv" class="export-form" novalidate>
+        <h3>Invoices</h3>
+        <p class="hint">Filtered by issue date. Status is as of today.</p>
+        <div class="inline-fields">
+          <div class="field{{if .Errors.inv_from}} has-error{{end}}">
+            <label for="inv_from">From</label>
+            <input type="text" id="inv_from" name="from" value="{{.Form.inv_from}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+            {{template "field-error" .Errors.inv_from}}
+          </div>
+          <div class="field{{if .Errors.inv_to}} has-error{{end}}">
+            <label for="inv_to">To</label>
+            <input type="text" id="inv_to" name="to" value="{{.Form.inv_to}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+            {{template "field-error" .Errors.inv_to}}
+          </div>
+          <button type="submit" class="secondary">Download invoices.csv</button>
+        </div>
+      </form>
+
+      <form method="get" action="/export/payments.csv" class="export-form" novalidate>
+        <h3>Payments</h3>
+        <p class="hint">Filtered by the date paid.</p>
+        <div class="inline-fields">
+          <div class="field{{if .Errors.pay_from}} has-error{{end}}">
+            <label for="pay_from">From</label>
+            <input type="text" id="pay_from" name="from" value="{{.Form.pay_from}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+            {{template "field-error" .Errors.pay_from}}
+          </div>
+          <div class="field{{if .Errors.pay_to}} has-error{{end}}">
+            <label for="pay_to">To</label>
+            <input type="text" id="pay_to" name="to" value="{{.Form.pay_to}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+            {{template "field-error" .Errors.pay_to}}
+          </div>
+          <button type="submit" class="secondary">Download payments.csv</button>
+        </div>
+      </form>
+      <p class="hint">Text that a spreadsheet would treat as a formula (starting with = + - or @) is saved with a leading apostrophe, so it shows as text.</p>
+    </section>
+
+    <section class="card">
+      <h2>Backup</h2>
+      <p>Download everything tinvoice keeps in one zip: the database, your logo and every finalized invoice&#39;s PDF. It&#39;s safe to do while the app is running.
+         Keep it somewhere private: it holds your clients&#39; details and your sign-in.</p>
+      <p><a class="button" href="/settings/backup" download>Download backup</a></p>
+      <p class="hint">To restore: stop the app, empty the data folder (<span class="mono">{{.Data.DataDir}}</span>), unzip the backup into it, and start the app again. See RESTORE.md in the project for the details and for restoring from a TrueNAS snapshot.</p>
+    </section>
+  </div>
+</div>
+{{end}}

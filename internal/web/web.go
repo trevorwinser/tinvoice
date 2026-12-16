@@ -102,6 +102,10 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /settings/email", s.authed(s.emailPage))
 	mux.Handle("POST /settings/email", s.authed(s.saveEmail))
 	mux.Handle("GET /settings/about", s.authed(s.aboutPage))
+	mux.Handle("GET /settings/data", s.authed(s.dataPage))
+	mux.Handle("GET /settings/backup", s.authed(s.backupDownload))
+	mux.Handle("GET /export/invoices.csv", s.authed(s.exportInvoices))
+	mux.Handle("GET /export/payments.csv", s.authed(s.exportPayments))
 	mux.Handle("GET /settings/account", s.authed(s.accountPage))
 	mux.Handle("POST /settings/account/password", s.authed(s.changePassword))
 
