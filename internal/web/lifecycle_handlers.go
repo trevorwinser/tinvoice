@@ -80,6 +80,17 @@ func (s *server) invoicePDF(w http.ResponseWriter, r *http.Request) {
 		w.Write(b)
 		return
 	}
+	disposition := "inline"
+	if r.URL.Query().Get("for") == "send" {
+		// Checklist step 1 (design §6): download it, and record that. Once
+		// sent (or void) the record is closed, and it's just a download.
+		disposition = "attachment"
+		err := s.Store.RecordPDFDownload(r.Context(), inv.ID, s.Now())
+		if err != nil && !errors.Is(err, store.ErrAlreadySent) && !errors.Is(err, store.ErrVoided) {
+			s.serverError(w, r, err)
+			return
+		}
+	}
 	path := filepath.Join(s.PDFsDir, filepath.Base(inv.PDFPath))
 	f, err := os.Open(path)
 	if err != nil {
@@ -95,7 +106,7 @@ func (s *server) invoicePDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s.pdf"`, inv.Number))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s.pdf"`, disposition, inv.Number))
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
 
@@ -107,6 +118,7 @@ type confirmData struct {
 	Action     string // "finalize" or "mark-sent"
 	NextNumber string // the number it's expected to get
 	Error      string
+	ThenSend   bool // finalizing to send through Gmail: return to the send panel
 }
 
 // nextNumber previews the number inv would get if finalized now.
@@ -145,7 +157,8 @@ func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status in
 			problem = store.ErrNegativeTotal.Error()
 		}
 	}
-	d := confirmData{Inv: inv, View: v, Action: action, NextNumber: next, Error: problem}
+	d := confirmData{Inv: inv, View: v, Action: action, NextNumber: next, Error: problem,
+		ThenSend: r.FormValue("then") == "send"}
 	s.render(w, r, status, "invoice_confirm", view{Nav: "invoices", Data: d})
 }
 
@@ -205,7 +218,11 @@ func (s *server) invoiceFinalize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.finalize(w, r, inv, "finalize") {
-		http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=finalized", inv.ID), http.StatusSeeOther)
+		to := fmt.Sprintf("/invoices/%d?done=finalized", inv.ID)
+		if r.PostFormValue("then") == "send" {
+			to += "#send"
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 	}
 }
 

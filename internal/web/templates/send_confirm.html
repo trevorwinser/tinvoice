@@ -1,0 +1,14 @@
+{{define "title"}}Mark as sent?{{end}}
+{{define "content"}}
+{{$inv := .Data.Inv}}
+<p class="crumbs"><a href="/invoices">Invoices</a> · <a href="/invoices/{{$inv.ID}}">{{$inv.Number}}</a></p>
+<div class="page-header"><h1>Mark {{$inv.Number}} as sent anyway?</h1></div>
+<section class="card">
+  <p>{{.Data.Message}} tinvoice can&#39;t see Gmail, so it only knows what you clicked here.</p>
+  <form method="post" action="/invoices/{{$inv.ID}}/send/confirm" class="actions">
+    <input type="hidden" name="force" value="1">
+    <button type="submit">Mark sent</button>
+    <a href="/invoices/{{$inv.ID}}#send">Cancel</a>
+  </form>
+</section>
+{{end}}

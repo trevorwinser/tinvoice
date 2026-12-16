@@ -274,7 +274,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 
 ## 6. Gmail send flow (PRD E1/E2/E5)
 
-The invoice page shows a **Send** panel once the invoice is finalized, or while it's a draft, in which case the first action finalizes it after confirmation.
+The invoice page shows a **Send** panel once the invoice is finalized. On a draft it shows a **Finalize & send…** button instead, which goes through the finalize confirmation page and returns to the panel.
 
 ```
 ┌ Send via Gmail ─────────────────────────────────────────┐
@@ -308,7 +308,11 @@ Every value is query-escaped with `url.Values` (spaces become `+`). The M0 spike
 
 **Checklist state** is just whether those three columns are set. Steps 1 and 2 can be repeated before step 3, and each repeat overwrites the time (and the recipients and subject). Once the invoice is sent, the send panel becomes a read-only **send record**: the step times, the recipients, the subject and the method. The PDF can still be downloaded (PRD E4) without changing the record. Re-sending isn't supported in v1; follow-ups are replies in the Gmail thread.
 
-**Email templates** use `text/template` with a fixed data struct: `{{.Number}} {{.ClientName}} {{.ContactName}} {{.Total}} {{.Balance}} {{.DueDate}} {{.IssueDate}} {{.BusinessName}}`. Amounts come pre-formatted with the currency symbol, and dates as `YYYY-MM-DD`. A template that won't parse is rejected when settings are saved. A template that fails to run shows an error inline on the send panel.
+**Panel defaults:** To is the client's current email addresses, BCC me follows the setting (and is offered only when the business email is set), and the subject and body are rendered from the templates; all are editable. **Script (`app.js`):** steps 1 and 2 are ticked as soon as they're clicked, since step 2 answers in the new tab; ticking step 3 submits it. Without JavaScript, step 3 has a **Mark as sent** button. If the compose form is rejected (no recipient, a bad address, an empty subject, a URL that's too long), the new tab shows the invoice page with the problems marked.
+
+**CSP:** `form-action` allows `https://mail.google.com` (the compose redirect) and `https://accounts.google.com` (where Gmail sends you if you're signed out), because browsers apply `form-action` to the redirects that follow a form post.
+
+**Email templates** use `text/template` with a fixed data struct: `{{.Number}} {{.ClientName}} {{.ContactName}} {{.Total}} {{.Balance}} {{.DueDate}} {{.IssueDate}} {{.BusinessName}}`. Amounts come pre-formatted with the currency symbol, and dates as `YYYY-MM-DD`. Client and business names come from the invoice's snapshot. When the client has no contact name, `.ContactName` is the client's name, so "Hi {{.ContactName}}," still reads well. A template that won't parse is rejected when settings are saved. A template that fails to run shows an error inline on the send panel.
 
 The compose window opens in the browser's default Google account. Choosing a different account isn't supported in v1.
 

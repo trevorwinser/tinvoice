@@ -6,6 +6,14 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Send through Gmail with a checklist on the invoice page: download the PDF, open a Gmail draft already filled in with the recipients, subject and body, then confirm you've sent it. The steps tick off as you click them, and each is recorded with its time.
+- The recipients come from the client's emails, with CC and an option to BCC yourself; the subject and body come from your email templates and can be edited first.
+- Confirming "sent" before downloading the PDF or opening Gmail asks first, but lets you go ahead.
+- Once sent, the invoice shows its send record: the time of each step, the recipients, the subject, and whether it went through the checklist or was marked sent by hand.
+- Drafts have a "Finalize & send" button that finalizes and returns you to the send panel.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

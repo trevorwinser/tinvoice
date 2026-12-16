@@ -28,7 +28,8 @@
   </div>
 </div>
 {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
-{{if .Errors}}<div class="alert error">The invoice wasn't voided. See below.</div>{{end}}
+{{if .Errors.reason}}<div class="alert error">The invoice wasn't voided. See below.</div>
+{{else if .Errors}}<div class="alert error">Gmail wasn't opened. Fix the email below and try again.</div>{{end}}
 {{if eq $d.Status "draft"}}
 <div class="alert info">This is a draft, so it has no number yet. It gets the next number when you finalize it, and then it can't be edited.</div>
 {{else if $inv.VoidedAt}}
@@ -47,7 +48,6 @@
     <dt>Due</dt><dd>{{$v.DueDate}}</dd>
     <dt>Currency</dt><dd>{{$cur.Code}}</dd>
     {{with $inv.FinalizedAt}}<dt>Finalized</dt><dd>{{date .}}</dd>{{end}}
-    {{with $inv.SentAt}}<dt>Sent</dt><dd>{{date .}}{{if eq $inv.SentMethod "manual"}} (marked by hand){{end}}</dd>{{end}}
   </dl>
 </section>
 
@@ -102,6 +102,16 @@
 {{end}}
 
 {{if eq $d.Status "draft"}}
+<section class="card" id="send">
+  <h2>Send</h2>
+  <p>Finalize the invoice to send it through Gmail: it gets its number and its PDF is saved.</p>
+  <a class="button" href="/invoices/{{$inv.ID}}/finalize?then=send">Finalize &amp; send…</a>
+</section>
+{{else if $d.Send}}{{template "send-panel" .}}
+{{else if $inv.SentAt}}{{template "send-record" $inv}}
+{{end}}
+
+{{if eq $d.Status "draft"}}
 <details class="danger-zone">
   <summary>Delete this draft…</summary>
   <form method="post" action="/invoices/{{$inv.ID}}/delete">
@@ -125,4 +135,83 @@
 {{else if and (not $inv.VoidedAt) $inv.Paid}}
 <p class="hint">This invoice has payments, so it can't be voided. Delete its payments first.</p>
 {{end}}
+{{end}}
+
+{{define "send-panel"}}{{$d := .Data}}{{$inv := $d.Inv}}{{$s := $d.Send}}
+<section class="card send-panel" id="send">
+  <h2>Send via Gmail</h2>
+  {{with $s.TemplateErr}}<div class="alert error">Your email template didn&#39;t work: {{.}} Fix it in <a href="/settings/email">Settings → Email</a>, or write the email here.</div>{{end}}
+  <form method="post" action="/invoices/{{$inv.ID}}/send/compose" target="_blank" id="compose-form" novalidate>
+    <div class="grid-2">
+      <div class="field{{if .Errors.to}} has-error{{end}}">
+        <label for="send-to">To</label>
+        <input id="send-to" name="to" type="text" value="{{.Form.to}}" autocomplete="off">
+        {{template "field-error" .Errors.to}}
+        <span class="hint">Separate addresses with commas.</span>
+      </div>
+      <div class="field{{if .Errors.cc}} has-error{{end}}">
+        <label for="send-cc">CC</label>
+        <input id="send-cc" name="cc" type="text" value="{{.Form.cc}}" autocomplete="off">
+        {{template "field-error" .Errors.cc}}
+      </div>
+    </div>
+    {{if $s.BusinessEmail}}
+    <label class="check"><input type="checkbox" name="bcc_self" value="1"{{if eq .Form.bcc_self "1"}} checked{{end}}> BCC me ({{$s.BusinessEmail}})</label>
+    {{else}}
+    <p class="hint">Add your email in <a href="/settings/business">Settings → Business</a> to BCC yourself.</p>
+    {{end}}
+    <div class="field{{if .Errors.subject}} has-error{{end}}">
+      <label for="send-subject">Subject</label>
+      <input id="send-subject" name="subject" type="text" value="{{.Form.subject}}">
+      {{template "field-error" .Errors.subject}}
+    </div>
+    <div class="field{{if .Errors.body}} has-error{{end}}">
+      <label for="send-body">Body</label>
+      <textarea id="send-body" name="body" rows="8">{{.Form.body}}</textarea>
+      {{template "field-error" .Errors.body}}
+    </div>
+    <ol class="checklist">
+      <li class="step{{if $s.Downloaded}} done{{end}}" id="step-pdf">
+        <span class="tick" aria-hidden="true"></span>
+        <a class="button secondary" href="/invoices/{{$inv.ID}}/pdf?for=send" download="{{$inv.Number}}.pdf">1. Download PDF</a>
+        <span class="step-time">{{with $s.Downloaded}}{{datetime .}}{{end}}</span>
+      </li>
+      <li class="step{{if $s.Composed}} done{{end}}" id="step-compose">
+        <span class="tick" aria-hidden="true"></span>
+        <button type="submit" class="secondary">2. Open Gmail draft</button>
+        <span class="step-time">{{with $s.Composed}}{{datetime .}}{{end}}</span>
+        <span class="hint">Opens in a new tab. Attach the PDF there, then send.</span>
+      </li>
+    </ol>
+  </form>
+  <form method="post" action="/invoices/{{$inv.ID}}/send/confirm" id="confirm-form">
+    <ol class="checklist" start="3">
+      <li class="step">
+        <span class="tick" aria-hidden="true"></span>
+        <label class="check"><input type="checkbox" name="sent" value="1" id="sent-check" required> 3. I&#39;ve sent it from Gmail</label>
+        <button type="submit" id="confirm-sent">Mark as sent</button>
+      </li>
+    </ol>
+  </form>
+</section>
+{{end}}
+
+{{define "send-record"}}
+<section class="card" id="send">
+  <h2>Send record</h2>
+  <dl class="details">
+    {{if eq .SentMethod "checklist"}}
+    <dt>PDF downloaded</dt><dd>{{with .PDFDownloadedAt}}{{datetime .}}{{else}}—{{end}}</dd>
+    <dt>Gmail draft opened</dt><dd>{{with .ComposeOpenedAt}}{{datetime .}}{{else}}—{{end}}</dd>
+    {{with .SentTo}}
+    <dt>To</dt><dd>{{join .To ", "}}</dd>
+    {{with .CC}}<dt>CC</dt><dd>{{join . ", "}}</dd>{{end}}
+    {{with .BCC}}<dt>BCC</dt><dd>{{join . ", "}}</dd>{{end}}
+    {{end}}
+    {{with .SentSubject}}<dt>Subject</dt><dd>{{.}}</dd>{{end}}
+    {{end}}
+    <dt>Sent</dt><dd>{{datetime .SentAt}}, {{if eq .SentMethod "checklist"}}via the checklist{{else}}marked by hand{{end}}</dd>
+  </dl>
+  <p class="hint">Follow-ups, such as payment reminders, are replies in the Gmail thread.</p>
+</section>
 {{end}}

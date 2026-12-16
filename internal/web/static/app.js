@@ -192,3 +192,44 @@
   followClient();
   recalc();
 })();
+
+// Gmail send checklist (design §6). The server records each step whatever
+// happens here; this only ticks the steps off straight away, since step 2
+// answers in a new tab and this page wouldn't otherwise know.
+(function () {
+  "use strict";
+  const panel = document.querySelector(".send-panel");
+  if (!panel) return;
+
+  function tick(id) {
+    const step = document.getElementById(id);
+    if (!step) return;
+    step.classList.add("done");
+    step.querySelector(".step-time").textContent = "just now";
+  }
+
+  const pdf = panel.querySelector("#step-pdf a");
+  if (pdf) pdf.addEventListener("click", () => tick("step-pdf"));
+
+  const compose = document.getElementById("compose-form");
+  if (compose) {
+    compose.addEventListener("submit", e => {
+      const to = compose.querySelector('[name="to"]');
+      if (to.value.trim() === "") {
+        e.preventDefault();
+        to.focus();
+        to.closest(".field").classList.add("has-error");
+        return;
+      }
+      tick("step-compose");
+    });
+  }
+
+  // Ticking step 3 submits it; the button stays for browsers without JS.
+  const sent = document.getElementById("sent-check");
+  if (sent) {
+    sent.addEventListener("change", () => {
+      if (sent.checked) sent.form.requestSubmit();
+    });
+  }
+})();

@@ -397,8 +397,9 @@ type invoiceViewData struct {
 	Status      invoice.Status
 	Overdue     bool
 	Balance     money.Minor
-	CanMarkSent bool // finalized, not sent, not void
-	CanVoid     bool // finalized, not void, no payments
+	CanMarkSent bool       // finalized, not sent, not void
+	CanVoid     bool       // finalized, not void, no payments
+	Send        *sendPanel // the Gmail checklist; nil unless finalized, unsent and not void
 }
 
 func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
@@ -409,7 +410,8 @@ func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
 	s.renderInvoice(w, r, http.StatusOK, inv, nil, nil)
 }
 
-// renderInvoice shows the invoice page; errs and form carry a rejected void.
+// renderInvoice shows the invoice page; errs and form carry a rejected void
+// or Gmail step, and override the send panel's starting values.
 func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice,
 	errs formErrors, form map[string]string) {
 	v, err := s.invoiceView(r.Context(), inv)
@@ -422,6 +424,18 @@ func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status in
 	d := invoiceViewData{Inv: inv, View: v, Status: st, Overdue: facts.Overdue(s.today()), Balance: facts.Balance(),
 		CanMarkSent: inv.FinalizedAt != nil && inv.SentAt == nil && inv.VoidedAt == nil,
 		CanVoid:     inv.FinalizedAt != nil && inv.VoidedAt == nil && inv.Paid == 0}
+	if d.CanMarkSent {
+		panel, defaults, err := s.sendDefaults(r.Context(), inv, v)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		d.Send = panel
+		for k, val := range form {
+			defaults[k] = val
+		}
+		form = defaults
+	}
 	pv := view{Nav: "invoices", Data: d, Errors: errs, Form: form}
 	if len(errs) == 0 {
 		pv.Flash = flash(r)

@@ -1,0 +1,151 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trevorwinser/tinvoice/internal/gmail"
+	"github.com/trevorwinser/tinvoice/internal/store"
+)
+
+// harborInvoice sets up the PRD E1 example: Your Studio invoicing Harbor
+// Cafe (contact Sam) for $1,000.00 due 2026-03-31, finalized as
+// INV-2026-001. It returns the invoice's path.
+func harborInvoice(t *testing.T, e *env, b *browser) (string, int64) {
+	t.Helper()
+	ctx := context.Background()
+	st, _ := e.db.GetSettings(ctx)
+	st.BusinessName, st.BusinessEmail, st.BCCSelf = "Your Studio", "me@yourstudio.example", true
+	e.db.UpdateSettings(ctx, st)
+	harbor := newClient(t, e, store.Client{Name: "Harbor Cafe", ContactName: "Sam", Emails: []string{"ap@harborcafe.example"}})
+	r := b.post("/invoices", invoiceValues(harbor.ID, "2026-03-01", "2026-03-31", "fixed|Website work|||1000|0"))
+	id := idFrom(t, r.location, "/invoices/", "?done=saved")
+	p := fmt.Sprintf("/invoices/%d", id)
+
+	// A draft offers "Finalize & send", which comes back to the panel.
+	contains(t, b.get(p), "Finalize &amp; send…", p+"/finalize?then=send")
+	contains(t, b.get(p+"/finalize?then=send"), `name="then" value="send"`)
+	expect(t, b.post(p+"/finalize", url.Values{"then": {"send"}}), 303, p+"?done=finalized#send")
+	return p, id
+}
+
+func TestSendChecklistPRD(t *testing.T) {
+	e, b := signedIn(t)
+	ctx := context.Background()
+	p, id := harborInvoice(t, e, b)
+
+	// The panel is filled in from the client and the templates (PRD E1 example).
+	r := b.get(p)
+	contains(t, r, "Send via Gmail", `value="ap@harborcafe.example"`, `value="Invoice INV-2026-001 from Your Studio"`,
+		"Hi Sam,", "invoice INV-2026-001 for $1,000.00, due 2026-03-31", `name="bcc_self" value="1" checked`,
+		`target="_blank"`, p+"/pdf?for=send")
+
+	// Ticking "sent" first asks before going ahead.
+	r = b.post(p+"/send/confirm", url.Values{"sent": {"1"}})
+	expect(t, r, 200, "")
+	contains(t, r, "You haven&#39;t downloaded the PDF or opened the Gmail draft yet.", `name="force" value="1"`)
+
+	// Step 1: the PDF downloads as INV-2026-001.pdf and the step is recorded.
+	r = b.get(p + "/pdf?for=send")
+	expect(t, r, 200, "")
+	if cd := r.header.Get("Content-Disposition"); cd != `attachment; filename="INV-2026-001.pdf"` {
+		t.Errorf("disposition = %q", cd)
+	}
+	inv, _ := e.db.GetInvoice(ctx, id)
+	if inv.PDFDownloadedAt == nil {
+		t.Fatal("step 1 not recorded")
+	}
+	contains(t, b.get(p), `class="step done" id="step-pdf"`, "2026-12-15 12:00")
+
+	// Step 2: bad recipients come back marked; good ones go to Gmail.
+	send := url.Values{"to": {"ap@harborcafe.example"}, "cc": {""}, "bcc_self": {"1"},
+		"subject": {"Invoice INV-2026-001 from Your Studio"}, "body": {"Hi Sam,\n\nPlease find attached invoice INV-2026-001."}}
+	bad := url.Values{"to": {""}, "cc": {"nope"}, "subject": {""}, "body": {"x"}}
+	r = b.post(p+"/send/compose", bad)
+	expect(t, r, 422, "")
+	contains(t, r, "Gmail wasn't opened", "Add at least one address.", "isn&#39;t a valid email address", "Add a subject.")
+
+	e.clock.Advance(time.Minute)
+	r = b.post(p+"/send/compose", send)
+	want, _ := gmail.Compose{To: []string{"ap@harborcafe.example"}, BCC: []string{"me@yourstudio.example"},
+		Subject: send.Get("subject"), Body: send.Get("body")}.URL()
+	expect(t, r, 303, want)
+	inv, _ = e.db.GetInvoice(ctx, id)
+	if inv.ComposeOpenedAt == nil || inv.SentSubject != send.Get("subject") ||
+		!reflect.DeepEqual(inv.SentTo, &store.Recipients{To: []string{"ap@harborcafe.example"}, BCC: []string{"me@yourstudio.example"}}) {
+		t.Errorf("step 2 = %+v %+v", inv.ComposeOpenedAt, inv.SentTo)
+	}
+
+	// Step 3, both steps done: sent, with the record shown instead of the panel.
+	e.clock.Advance(2 * time.Minute)
+	expect(t, b.post(p+"/send/confirm", url.Values{"sent": {"1"}}), 303, p+"?done=sent#send")
+	r = b.get(p)
+	contains(t, r, "status-sent", "Send record", "2026-12-15 12:00", "2026-12-15 12:01", "2026-12-15 12:03, via the checklist",
+		"ap@harborcafe.example", "me@yourstudio.example", "Invoice INV-2026-001 from Your Studio")
+	notContains(t, r, "Send via Gmail", "Mark as sent")
+
+	// The record is closed: repeats are refused, and the PDF is just a download.
+	expect(t, b.post(p+"/send/confirm", url.Values{"force": {"1"}}), 409, "")
+	expect(t, b.post(p+"/send/compose", send), 409, "")
+	expect(t, b.get(p+"/pdf?for=send"), 200, "")
+	if after, _ := e.db.GetInvoice(ctx, id); !after.PDFDownloadedAt.Equal(*inv.PDFDownloadedAt) {
+		t.Error("download after sending changed the record")
+	}
+}
+
+func TestSendChecklistEdges(t *testing.T) {
+	e, b := signedIn(t)
+	ctx := context.Background()
+	p, id := harborInvoice(t, e, b)
+
+	// Sent anyway, after the warning: method checklist, steps blank.
+	expect(t, b.post(p+"/send/confirm", url.Values{"force": {"1"}}), 303, p+"?done=sent#send")
+	inv, _ := e.db.GetInvoice(ctx, id)
+	if inv.SentMethod != "checklist" || inv.PDFDownloadedAt != nil {
+		t.Errorf("forced = %+v", inv)
+	}
+
+	// A broken template is reported in the panel; the fields stay editable.
+	e.db.W.Exec("UPDATE settings SET email_subject_tmpl = '{{.Nope}}'")
+	lake := newClient(t, e, store.Client{Name: "Lakeside Clinic"})
+	r := b.post("/invoices", invoiceValues(lake.ID, "2026-03-01", "", "fixed|Fee|||10|0"))
+	p2 := fmt.Sprintf("/invoices/%d", idFrom(t, r.location, "/invoices/", "?done=saved"))
+	b.post(p2+"/finalize", url.Values{})
+	r = b.get(p2)
+	contains(t, r, "Your email template didn&#39;t work", "Nope", `id="send-subject"`)
+
+	// No business email: no BCC option, and a pointer to settings.
+	contains(t, r, "BCC me (me@yourstudio.example)")
+	st, _ := e.db.GetSettings(ctx)
+	if st.BusinessEmail == "" {
+		t.Fatal("setup changed")
+	}
+	st.BusinessEmail = ""
+	e.db.UpdateSettings(ctx, st)
+	r = b.get(p2)
+	contains(t, r, "to BCC yourself")
+	notContains(t, r, "BCC me (")
+
+	// Too long for a Gmail URL.
+	r = b.post(p2+"/send/compose", url.Values{"to": {"a@b.example"}, "subject": {"x"}, "body": {strings.Repeat("long text ", 1000)}})
+	expect(t, r, 422, "")
+	contains(t, r, "too long to open in Gmail")
+
+	// Drafts and void invoices have no checklist.
+	r = b.post("/invoices", invoiceValues(lake.ID, "2026-03-01", "", "fixed|Fee|||10|0"))
+	p3 := fmt.Sprintf("/invoices/%d", idFrom(t, r.location, "/invoices/", "?done=saved"))
+	expect(t, b.post(p3+"/send/compose", url.Values{"to": {"a@b.example"}, "subject": {"x"}}), 409, "")
+	b.post(p2+"/void", url.Values{"reason": {"x"}})
+	notContains(t, b.get(p2), "Send via Gmail")
+	expect(t, b.post(p2+"/send/confirm", url.Values{"force": {"1"}}), 409, "")
+
+	// The CSP lets the compose form's redirect reach Gmail.
+	if csp := b.get(p).header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' https://mail.google.com") {
+		t.Errorf("csp = %q", csp)
+	}
+}

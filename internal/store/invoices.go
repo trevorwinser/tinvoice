@@ -65,13 +65,19 @@ type Invoice struct {
 	SentAt      *time.Time
 	VoidedAt    *time.Time
 	VoidReason  string
-	SentMethod  string    // "checklist" or "manual" once sent
-	Snapshot    *Snapshot // business and client details as issued; nil for drafts
-	PDFPath     string    // file name under the PDFs folder; "" for drafts
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Paid        money.Minor
-	Lines       []Line // loaded by GetInvoice only
+	SentMethod  string // "checklist" or "manual" once sent
+	// Send checklist (design §6): steps 1 and 2, with the recipients and
+	// subject captured at step 2.
+	PDFDownloadedAt *time.Time
+	ComposeOpenedAt *time.Time
+	SentTo          *Recipients
+	SentSubject     string
+	Snapshot        *Snapshot // business and client details as issued; nil for drafts
+	PDFPath         string    // file name under the PDFs folder; "" for drafts
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Paid            money.Minor
+	Lines           []Line // loaded by GetInvoice only
 }
 
 // Facts are the inputs to status, with total either frozen or computed.
@@ -247,6 +253,7 @@ const invoiceSelect = `SELECT * FROM (
     i.discount_kind, i.discount_value, i.notes, i.terms,
     i.subtotal_minor, i.discount_minor, i.tax_minor, i.total_minor,
     i.finalized_at, i.sent_at, i.voided_at, i.void_reason, i.sent_method, i.snapshot_json, i.pdf_path,
+    i.pdf_downloaded_at, i.compose_opened_at, i.sent_to, i.sent_subject,
     i.created_at, i.updated_at, paid, ` + statusSQL + ` AS status
   FROM (SELECT inv.*, (SELECT coalesce(sum(p.amount_minor), 0) FROM payments p WHERE p.invoice_id = inv.id) AS paid
         FROM invoices inv) i
@@ -258,16 +265,23 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 	var number sql.NullString
 	var issue, due, kind, created, updated, status string
 	var sub, disc, tax, total sql.NullInt64
-	var fin, sent, void, method, snap, pdfPath sql.NullString
+	var fin, sent, void, method, snap, pdfPath, downloaded, composed, sentTo, subject sql.NullString
 	var paid int64
 	err := row.Scan(&inv.ID, &inv.ClientID, &inv.ClientName, &number, &inv.Currency, &issue, &due,
 		&kind, &inv.Discount.Value, &inv.Notes, &inv.Terms, &sub, &disc, &tax, &total,
-		&fin, &sent, &void, &inv.VoidReason, &method, &snap, &pdfPath, &created, &updated, &paid, &status)
+		&fin, &sent, &void, &inv.VoidReason, &method, &snap, &pdfPath,
+		&downloaded, &composed, &sentTo, &subject, &created, &updated, &paid, &status)
 	if err != nil {
 		return inv, "", err
 	}
 	inv.Number = number.String
-	inv.SentMethod, inv.PDFPath = method.String, pdfPath.String
+	inv.SentMethod, inv.PDFPath, inv.SentSubject = method.String, pdfPath.String, subject.String
+	if sentTo.Valid {
+		inv.SentTo = new(Recipients)
+		if err := json.Unmarshal([]byte(sentTo.String), inv.SentTo); err != nil {
+			return inv, "", fmt.Errorf("invoice %d recipients: %w", inv.ID, err)
+		}
+	}
 	inv.Discount.Kind = invoice.DiscountKind(kind)
 	inv.Paid = money.Minor(paid)
 	if inv.IssueDate, err = date.Parse(issue); err != nil {
@@ -292,7 +306,8 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 	for _, p := range []struct {
 		s   sql.NullString
 		dst **time.Time
-	}{{fin, &inv.FinalizedAt}, {sent, &inv.SentAt}, {void, &inv.VoidedAt}} {
+	}{{fin, &inv.FinalizedAt}, {sent, &inv.SentAt}, {void, &inv.VoidedAt},
+		{downloaded, &inv.PDFDownloadedAt}, {composed, &inv.ComposeOpenedAt}} {
 		if p.s.Valid {
 			t, err := parseTS(p.s.String)
 			if err != nil {

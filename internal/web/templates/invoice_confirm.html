@@ -30,6 +30,7 @@
      don't change it. <a href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">Preview the PDF</a> first if you like.</p>
   {{if not $d.Error}}
   <form method="post" action="/invoices/{{$inv.ID}}/{{$d.Action}}" class="actions">
+    {{if $d.ThenSend}}<input type="hidden" name="then" value="send">{{end}}
     <button type="submit">{{if eq $d.Action "finalize"}}Finalize as {{$d.NextNumber}}{{else}}Finalize as {{$d.NextNumber}} and mark sent{{end}}</button>
     <a href="/invoices/{{$inv.ID}}">Cancel</a>
   </form>

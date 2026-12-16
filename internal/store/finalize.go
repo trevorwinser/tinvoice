@@ -215,29 +215,3 @@ func (db *DB) Void(ctx context.Context, id int64, reason string, now time.Time) 
 	}
 	return tx.Commit()
 }
-
-// MarkSent records that a finalized invoice was sent (PRD E3), once.
-// method is "checklist" or "manual".
-func (db *DB) MarkSent(ctx context.Context, id int64, method string, now time.Time) error {
-	tx, err := db.W.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	finalized, voided, sent, _, err := lifecycle(ctx, tx, id)
-	switch {
-	case err != nil:
-		return err
-	case !finalized:
-		return ErrIsDraft
-	case voided:
-		return ErrVoided
-	case sent:
-		return ErrAlreadySent
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE invoices SET sent_at = ?, sent_method = ?, updated_at = ? WHERE id = ?",
-		ts(now), method, ts(now), id); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
