@@ -13,6 +13,7 @@
       <a class="brand" href="/">tinvoice</a>
       <nav class="nav" aria-label="Main">
         <a href="/"{{if eq .Nav "dashboard"}} aria-current="page"{{end}}>Dashboard</a>
+        <a href="/invoices"{{if eq .Nav "invoices"}} aria-current="page"{{end}}>Invoices</a>
         <a href="/clients"{{if eq .Nav "clients"}} aria-current="page"{{end}}>Clients</a>
         <a href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Settings</a>
       </nav>
@@ -29,6 +30,7 @@
 {{if .User}}
   <footer class="site-footer">tinvoice {{.Version}}</footer>
 {{end}}
+{{block "scripts" .}}{{end}}
 </body>
 </html>
 {{end}}
@@ -43,4 +45,16 @@
     <a href="/settings/account"{{if eq . "account"}} aria-current="page"{{end}}>Account</a>
     <a href="/settings/about"{{if eq . "about"}} aria-current="page"{{end}}>About</a>
   </nav>
+{{end}}
+
+{{define "invoice-row"}}
+<tr>
+  <td data-label="Number"><a href="/invoices/{{.ID}}">{{with .Number}}<span class="mono">{{.}}</span>{{else}}Draft{{end}}</a></td>
+  <td data-label="Client">{{.ClientName}}</td>
+  <td data-label="Issued">{{.IssueDate}}</td>
+  <td data-label="Due">{{.DueDate}}</td>
+  <td class="num" data-label="Total">{{amountIn .Total .Currency}}</td>
+  <td class="num" data-label="Balance">{{if eq .Status "draft" "void"}}<span class="muted">—</span>{{else}}{{amountIn .Balance .Currency}}{{end}}</td>
+  <td data-label="Status"><span class="badge status-{{.Status}}">{{.Status.Label}}</span>{{if .Overdue}} <span class="badge status-overdue">overdue</span>{{end}}</td>
+</tr>
 {{end}}

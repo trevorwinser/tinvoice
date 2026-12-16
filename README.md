@@ -88,6 +88,10 @@ tinvoice isn't meant to be exposed directly to the internet. To reach it away fr
 2. Take a manual snapshot of the `tinvoice` dataset (**Datasets → tinvoice → Data Protection → Create Snapshot**).
 3. **Apps → tinvoice → Edit**: change the image tag (e.g. `0.1.0` → `0.2.0`) and **Save**. TrueNAS pulls the new image and recreates the container. Database migrations run automatically on startup, and tinvoice saves its own copy of the database to `backups/` before migrating.
 
+Check the version in the footer of any page (or **Settings → About**) afterwards.
+
+**Use a version tag, not `latest`.** Docker downloads an image only when its tag is new to the machine. With `latest`, TrueNAS keeps running the copy it downloaded the first time: restarting the app or saving the YAML unchanged doesn't fetch a newer one. A version tag also makes it clear what's running and makes rolling back a one-number change. (If you do use `latest`, upgrade with `sudo docker pull ghcr.io/trevorwinser/tinvoice:latest` in the TrueNAS shell, then stop and start the app.)
+
 **Rolling back:** stop the app, roll the dataset back to the snapshot from step 2, set the previous image tag, and start the app again. Going back to an older version without rolling back the data won't work: tinvoice refuses to start on a database written by a newer version.
 
 ### Troubleshooting
@@ -99,6 +103,7 @@ tinvoice isn't meant to be exposed directly to the internet. To reach it away fr
 | Image pull fails with "denied" or "unauthorized" | The GHCR package is private. Make it public, or add a GHCR read-only token under **Apps → Configuration → Manage Container Image Registries**. |
 | Can't stay logged in | `TINVOICE_SECURE_COOKIE` is `"true"` but you're using plain `http://`. |
 | Invoices show overdue a day early or late | `TZ` isn't set to your time zone. |
+| Still on the old version after a release | The image tag is `latest`, which Docker doesn't re-download by itself. Set the version tag (e.g. `0.3.0`) instead; see Upgrading. |
 
 Logs are under **Apps → tinvoice → Logs**.
 

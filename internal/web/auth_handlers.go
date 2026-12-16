@@ -38,6 +38,10 @@ func flash(r *http.Request) string {
 		return "Client archived. It's hidden from lists and pickers, and its invoices are kept."
 	case "restored":
 		return "Client restored."
+	case "deleted":
+		return "Draft deleted."
+	case "duplicated":
+		return "Copied into a new draft dated today. Check it over, then save."
 	}
 	return ""
 }

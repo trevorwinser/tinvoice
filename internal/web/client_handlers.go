@@ -4,10 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/trevorwinser/tinvoice/internal/gmail"
+	"github.com/trevorwinser/tinvoice/internal/invoice"
 	"github.com/trevorwinser/tinvoice/internal/money"
 	"github.com/trevorwinser/tinvoice/internal/store"
 )
@@ -159,9 +161,11 @@ func (s *server) loadClient(w http.ResponseWriter, r *http.Request) (store.Clien
 }
 
 type clientData struct {
-	Client   store.Client
-	Currency string // effective, with "(default)" when not overridden
-	Terms    string
+	Client      store.Client
+	Currency    string // effective, with "(default)" when not overridden
+	Terms       string
+	Invoices    []store.InvoiceRow
+	Outstanding []string // balance owed, one entry per currency
 }
 
 func (s *server) clientShow(w http.ResponseWriter, r *http.Request) {
@@ -182,6 +186,29 @@ func (s *server) clientShow(w http.ResponseWriter, r *http.Request) {
 		d.Terms = netTerms(*c.TermsDays)
 	} else {
 		d.Terms = netTerms(st.DefaultTermsDays) + " (default)"
+	}
+	// PRD C2: their invoices and what they owe.
+	d.Invoices, err = s.Store.ListInvoices(r.Context(), store.InvoiceFilter{ClientID: c.ID}, s.today())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	owed := map[string]money.Minor{}
+	var codes []string
+	for _, inv := range d.Invoices {
+		switch inv.Status {
+		case invoice.StatusFinalized, invoice.StatusSent, invoice.StatusPartiallyPaid:
+			if _, ok := owed[inv.Currency]; !ok {
+				codes = append(codes, inv.Currency)
+			}
+			owed[inv.Currency] += inv.Balance()
+		}
+	}
+	sort.Strings(codes)
+	for _, code := range codes {
+		if cur, ok := money.Lookup(code); ok {
+			d.Outstanding = append(d.Outstanding, money.Format(owed[code], cur))
+		}
 	}
 	s.render(w, r, http.StatusOK, "client", view{Nav: "clients", Flash: flash(r), Data: d})
 }

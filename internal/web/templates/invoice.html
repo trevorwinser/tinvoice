@@ -1,0 +1,95 @@
+{{define "title"}}{{with .Data.Inv.Number}}{{.}}{{else}}Draft invoice{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$inv := $d.Inv}}{{$cur := $d.Currency}}
+<p class="crumbs"><a href="/invoices">Invoices</a></p>
+<div class="page-header">
+  <h1>
+    {{with $inv.Number}}<span class="mono">{{.}}</span>{{else}}Draft invoice{{end}}
+    <span class="badge status-{{$d.Status}}">{{$d.Status.Label}}</span>
+    {{if $d.Overdue}}<span class="badge status-overdue">overdue</span>{{end}}
+  </h1>
+  <div class="actions tight">
+    {{if eq $d.Status "draft"}}
+      <a class="button" href="/invoices/{{$inv.ID}}/edit">Edit</a>
+    {{end}}
+    <form method="post" action="/invoices/{{$inv.ID}}/duplicate" class="inline">
+      <button type="submit" class="secondary">Duplicate</button>
+    </form>
+  </div>
+</div>
+{{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+{{if eq $d.Status "draft"}}
+<div class="alert info">This is a draft, so it has no number yet. It gets the next number when you finalize it to send.</div>
+{{end}}
+
+<section class="card">
+  <dl class="details">
+    <dt>Bill to</dt><dd><a href="/clients/{{$inv.ClientID}}">{{$inv.ClientName}}</a></dd>
+    <dt>Issued</dt><dd>{{$inv.IssueDate}}</dd>
+    <dt>Due</dt><dd>{{$inv.DueDate}}</dd>
+    <dt>Currency</dt><dd>{{$cur.Code}}</dd>
+  </dl>
+</section>
+
+<section class="card flush">
+  {{if $inv.Lines}}
+  <table class="stack lines-table">
+    <thead><tr>
+      <th>Description</th>
+      {{if $d.HasRate}}<th class="num">Qty</th><th class="num">Rate</th>{{end}}
+      <th class="num">Tax</th><th class="num">Amount</th>
+    </tr></thead>
+    <tbody>
+    {{range $inv.Lines}}
+      <tr>
+        <td data-label="Description">{{.Description}}</td>
+        {{if $d.HasRate}}
+          {{if eq .Kind "rate"}}
+            <td class="num" data-label="Qty">{{qty .QuantityMilli}}{{with .Unit}} {{.}}{{end}}</td>
+            <td class="num" data-label="Rate">{{money .UnitPrice $cur}}</td>
+          {{else}}
+            <td class="num empty-cell"></td><td class="num empty-cell"></td>
+          {{end}}
+        {{end}}
+        <td class="num" data-label="Tax">{{pct .TaxBP}}</td>
+        <td class="num" data-label="Amount">{{money .Amount $cur}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="empty">No lines yet. <a href="/invoices/{{$inv.ID}}/edit">Add some</a>.</p>
+  {{end}}
+  <dl class="totals pad">
+    <dt>Subtotal</dt><dd>{{money $d.Totals.Subtotal $cur}}</dd>
+    {{if $d.Totals.Discount}}
+    <dt>Discount{{if eq $inv.Discount.Kind "percent"}} ({{pct $inv.Discount.Value}}){{end}}</dt><dd>−{{money $d.Totals.Discount $cur}}</dd>
+    {{end}}
+    {{range $d.Totals.TaxGroups}}<dt>Tax {{pct .RateBP}}</dt><dd>{{money .Tax $cur}}</dd>{{end}}
+    <dt class="t-total">Total</dt><dd class="t-total">{{money $d.Totals.Total $cur}}</dd>
+    {{if ne $d.Status "draft"}}{{if ne $d.Status "void"}}
+    <dt>Paid</dt><dd>{{money $inv.Paid $cur}}</dd>
+    <dt class="t-total">Balance</dt><dd class="t-total">{{money $d.Balance $cur}}</dd>
+    {{end}}{{end}}
+  </dl>
+</section>
+
+{{if or $inv.Notes $inv.Terms}}
+<section class="card">
+  <dl class="details">
+    {{with $inv.Notes}}<dt>Notes</dt><dd class="pre-line">{{.}}</dd>{{end}}
+    {{with $inv.Terms}}<dt>Terms</dt><dd class="pre-line">{{.}}</dd>{{end}}
+  </dl>
+</section>
+{{end}}
+
+{{if eq $d.Status "draft"}}
+<details class="danger-zone">
+  <summary>Delete this draft…</summary>
+  <form method="post" action="/invoices/{{$inv.ID}}/delete">
+    <p>The draft and its lines are removed for good. No invoice number is used.</p>
+    <button type="submit" class="danger">Delete draft</button>
+  </form>
+</details>
+{{end}}
+{{end}}

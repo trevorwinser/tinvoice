@@ -33,6 +33,8 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: test
         run: go test -race -count=1 ./...
+      - name: JS live-totals tests (same fixtures as the Go calculator)
+        run: node --version && node --test "internal/web/jstest/*.test.cjs"
       - name: build
         run: CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/tinvoice
 

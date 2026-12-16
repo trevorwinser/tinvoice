@@ -112,6 +112,15 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /clients/{id}", s.authed(s.clientUpdate))
 	mux.Handle("POST /clients/{id}/archive", s.authed(s.clientArchive))
 
+	mux.Handle("GET /invoices", s.authed(s.invoicesList))
+	mux.Handle("GET /invoices/new", s.authed(s.invoiceNew))
+	mux.Handle("POST /invoices", s.authed(s.invoiceCreate))
+	mux.Handle("GET /invoices/{id}", s.authed(s.invoiceShow))
+	mux.Handle("GET /invoices/{id}/edit", s.authed(s.invoiceEdit))
+	mux.Handle("POST /invoices/{id}", s.authed(s.invoiceUpdate))
+	mux.Handle("POST /invoices/{id}/delete", s.authed(s.invoiceDelete))
+	mux.Handle("POST /invoices/{id}/duplicate", s.authed(s.invoiceDuplicate))
+
 	mux.HandleFunc("/", s.notFound)
 
 	csrf := http.NewCrossOriginProtection()
@@ -153,6 +162,18 @@ func (s *server) parsePages() map[string]*template.Template {
 		"date":       func(t time.Time) string { return t.In(s.Location).Format("2006-01-02") },
 		"currencies": money.Currencies,
 		"terms":      func(days *int) string { return netTerms(*days) },
+		"money":      money.Format,
+		"amountIn": func(m money.Minor, code string) string {
+			c, ok := money.Lookup(code)
+			if !ok {
+				return money.Plain(m, money.Currency{Exponent: 2}) + " " + code
+			}
+			return money.Format(m, c)
+		},
+		"input": money.Input,
+		"qty":   money.FormatQuantity,
+		"pct":   money.FormatPercent,
+		"add":   func(a, b int) int { return a + b },
 	}
 	files, err := fs.Glob(templateFS, "templates/*.html")
 	if err != nil {
