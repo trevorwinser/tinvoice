@@ -14,6 +14,7 @@ All notable changes to tinvoice are recorded here. The format follows
 - Invoice page with lines, per-rate tax, totals and status. Duplicate any invoice into a new draft dated today; delete drafts.
 - Invoice list with filters for status (including unpaid and overdue), client, issue-date range and search by number or client, plus sorting. Filters are kept in the address, so a filtered list can be bookmarked.
 - Client pages list the client's invoices and what they owe.
+- The invoice form warns before you leave the page with unsaved changes.
 
 ### Changed
 

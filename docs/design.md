@@ -373,6 +373,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 - Dates are typed as `YYYY-MM-DD` text, not `<input type="date">`, whose display follows the browser's locale (PRD §11.2).
 - Rows with no description, quantity or price are ignored. A fixed line's quantity and unit are discarded on save. Drafts may have no lines; finalizing will require at least one (M7).
 - Pressing Enter in a field saves the draft.
+- Leaving the form with unsaved changes (a link, the back button, reload or closing the tab) asks the browser to confirm, via `beforeunload`. Browsers show their own wording. A form re-shown after a failed save or "Add 5 more rows" counts as unsaved from the start (`data-unsaved`). Without JavaScript there is no warning.
 - Duplicating copies client, lines, discount, notes and terms into a draft dated today, with the due date from the client's current terms; a fixed-amount discount is dropped if the currency has changed.
 - Live totals (`calc.js`) port `money` and `invoice.Calculate` to BigInt; `internal/invoice/testdata/calc_fixtures.json` is run by both the Go tests and `node --test` in CI.
 

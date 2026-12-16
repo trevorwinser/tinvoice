@@ -144,7 +144,7 @@ func TestInvoiceFormValidation(t *testing.T) {
 	expect(t, r, 422, "")
 	contains(t, r, "Nothing was saved", "issue date as YYYY-MM-DD", "due date as YYYY-MM-DD",
 		"Enter a quantity", "Describe this line", "Enter an amount", "0–100%", "percentage from 0 to 100",
-		`value="7.5555"`, `value="abc"`)
+		`value="7.5555"`, `value="abc"`, "data-unsaved")
 
 	// Due before issue; no client; archived client.
 	r = b.post("/invoices", invoiceValues(lake.ID, "2026-03-10", "2026-03-09", "fixed|Fee|||1|0"))
@@ -165,7 +165,7 @@ func TestInvoiceFormValidation(t *testing.T) {
 	if n := strings.Count(r.body, `name="line_desc"`); n != 1+5+1 {
 		t.Errorf("%d rows after add rows, want 1 + 5 + template", n)
 	}
-	contains(t, r, `value="Fee"`, "$100.00")
+	contains(t, r, `value="Fee"`, "$100.00", "data-unsaved")
 	if rows, _ := e.db.ListInvoices(context.Background(), store.InvoiceFilter{}, e.today()); len(rows) != 0 {
 		t.Errorf("add rows saved %d invoices", len(rows))
 	}
@@ -286,7 +286,11 @@ func TestStaticScripts(t *testing.T) {
 	newClient(t, e, store.Client{Name: "Lakeside Clinic"})
 	r := b.get("/invoices/new")
 	contains(t, r, `src="/static/calc.js?v=`, `src="/static/app.js?v=`)
-	notContains(t, r, "<script>") // no inline scripts: CSP allows 'self' only
+	notContains(t, r, "<script>")     // no inline scripts: CSP allows 'self' only
+	notContains(t, r, "data-unsaved") // a fresh form has nothing to lose
+	if js := b.get("/static/app.js"); !strings.Contains(js.body, "beforeunload") {
+		t.Error("app.js doesn't warn about unsaved changes")
+	}
 	for _, f := range []string{"/static/calc.js", "/static/app.js"} {
 		if r := b.get(f); r.status != 200 || !strings.Contains(r.header.Get("Content-Type"), "javascript") {
 			t.Errorf("%s: %d %q", f, r.status, r.header.Get("Content-Type"))

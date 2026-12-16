@@ -15,7 +15,7 @@
 </div>
 {{else}}
 <form id="invoice-form" method="post" action="{{if $d.ID}}/invoices/{{$d.ID}}{{else}}/invoices{{end}}" novalidate
-      data-exponent="{{$d.Currency.Exponent}}" data-symbol="{{$d.Currency.Symbol}}">
+      data-exponent="{{$d.Currency.Exponent}}" data-symbol="{{$d.Currency.Symbol}}"{{if $d.Unsaved}} data-unsaved{{end}}>
   <!-- Pressing Enter in a field saves (the first submit button is the default). -->
   <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save draft</button>
   <section class="card">

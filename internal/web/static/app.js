@@ -4,6 +4,7 @@
 //   - add, remove and reorder lines
 //   - live totals with the server's rounding (calc.js)
 //   - the currency and due date follow the chosen client
+//   - leaving the page with unsaved changes asks for confirmation
 (function () {
   "use strict";
   document.documentElement.classList.add("js");
@@ -167,6 +168,25 @@
   form.addEventListener("change", e => {
     if (e.target.name === "line_kind") e.target.closest(".line").dataset.kind = e.target.value;
     recalc();
+  });
+
+  // ---------- unsaved changes ----------
+
+  // Typing, picking or moving lines marks the form as changed; a form
+  // re-shown after a failed save or "Add 5 more rows" starts out changed,
+  // because what's on screen was never saved. Saving clears the flag so the
+  // submit itself doesn't trigger the warning.
+  let dirty = form.hasAttribute("data-unsaved");
+  const markDirty = () => { dirty = true; };
+  form.addEventListener("input", markDirty);
+  form.addEventListener("change", markDirty);
+  lines.addEventListener("click", e => { if (e.target.closest("button")) markDirty(); });
+  addBtn.addEventListener("click", markDirty);
+  form.addEventListener("submit", () => { dirty = false; });
+  window.addEventListener("beforeunload", e => {
+    if (!dirty) return;
+    e.preventDefault();
+    e.returnValue = ""; // older browsers need this to show the prompt
   });
 
   followClient();

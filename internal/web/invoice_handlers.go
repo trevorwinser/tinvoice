@@ -48,6 +48,7 @@ type invoiceFormData struct {
 	Clients     []clientOption
 	Rows        []lineRow
 	TemplateRow lineRow // the blank row app.js clones
+	Unsaved     bool    // re-shown after a POST: what's on screen isn't saved
 	Currency    money.Currency
 	Totals      *invoice.Totals
 	DefaultKind string
@@ -126,6 +127,7 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 		}
 	}
 	d := invoiceFormData{ID: id, Clients: opts, Rows: rows, TemplateRow: blankRows(1, st)[0], Currency: cur, Totals: totals,
+		Unsaved:     r.Method == http.MethodPost,
 		DefaultKind: st.DefaultLineKind, DefaultUnit: st.DefaultUnit, DefaultTax: money.PercentInput(st.DefaultTaxBP)}
 	v := view{Nav: "invoices", Form: f.values(), Errors: errs, Data: d}
 	if len(errs) == 0 {
