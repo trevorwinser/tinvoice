@@ -138,3 +138,9 @@ func TestDashboardPage(t *testing.T) {
 	// The client page shows what they owe.
 	contains(t, b.get(fmt.Sprintf("/clients/%d", euro.ID)), "Outstanding: <strong>€250.00</strong>")
 }
+
+func TestInvoiceFiltersApplyThemselves(t *testing.T) {
+	_, b := signedIn(t)
+	r := b.get("/invoices")
+	contains(t, r, `id="invoice-filters"`, `<script src="/static/app.js?v=`, `class="secondary no-js-only">Apply</button>`)
+}

@@ -412,3 +412,6 @@ a.stat:hover { border-color: var(--accent); }
 .events .amount { font-variant-numeric: tabular-nums; }
 @media (max-width: 60rem) { .stats { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 40rem) { .events li { flex-wrap: wrap; gap: 0.25rem 1rem; } }
+
+/* Shown only without JavaScript (app.js adds .js to <html>). */
+.js .no-js-only { display: none; }

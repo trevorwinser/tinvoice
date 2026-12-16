@@ -264,3 +264,50 @@
     });
   }
 })();
+
+// Invoice list filters (PRD D2): apply as soon as they change, so there's
+// no Apply button to press. Choices apply at once; the search box and the
+// dates wait until typing pauses, and a date only once it's complete.
+// The page reloads with the new results, so the box being typed in gets
+// its focus back.
+(function () {
+  "use strict";
+  document.documentElement.classList.add("js");
+  const form = document.getElementById("invoice-filters");
+  if (!form) return;
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  let timer = null, last = new URLSearchParams(new FormData(form)).toString();
+
+  function apply(source) {
+    clearTimeout(timer);
+    const now = new URLSearchParams(new FormData(form)).toString();
+    if (now === last) return;
+    last = now;
+    if (source && source.id) {
+      try { sessionStorage.setItem("tinvoice-filter-focus", source.id); } catch (e) { /* private mode */ }
+    }
+    form.requestSubmit ? form.requestSubmit() : form.submit();
+  }
+
+  form.addEventListener("change", e => {
+    if (e.target.tagName === "SELECT") apply(e.target);
+  });
+  form.addEventListener("input", e => {
+    const el = e.target;
+    if (el.tagName !== "INPUT") return;
+    const v = el.value.trim();
+    if (el.name !== "q" && v !== "" && !dateRe.test(v)) { clearTimeout(timer); return; }
+    clearTimeout(timer);
+    timer = setTimeout(() => apply(el), 500);
+  });
+
+  // Put the cursor back where it was typing.
+  let id = null;
+  try { id = sessionStorage.getItem("tinvoice-filter-focus"); sessionStorage.removeItem("tinvoice-filter-focus"); } catch (e) { /* ignore */ }
+  const el = id && document.getElementById(id);
+  if (el && el.tagName === "INPUT") {
+    el.focus();
+    const n = el.value.length;
+    try { el.setSelectionRange(n, n); } catch (e) { /* search inputs in some browsers */ }
+  }
+})();
