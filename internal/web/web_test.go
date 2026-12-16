@@ -41,6 +41,7 @@ type env struct {
 	db      *store.DB
 	clock   *testClock
 	uploads string
+	pdfs    string
 }
 
 func newEnv(t *testing.T) *env {
@@ -57,15 +58,15 @@ func newEnv(t *testing.T) *env {
 	clock := &testClock{t: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
 	lim := auth.NewLimiter()
 	lim.Now = clock.Now
-	uploads := t.TempDir()
+	uploads, pdfs := t.TempDir(), t.TempDir()
 	h := New(Deps{
 		Store: db, Version: "v-test", SessionTTL: 24 * time.Hour,
 		Limiter: lim, PasswordParams: cheapParams, Now: clock.Now,
-		DataDir: "/data", UploadsDir: uploads,
+		DataDir: "/data", UploadsDir: uploads, PDFsDir: pdfs,
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, db: db, clock: clock, uploads: uploads}
+	return &env{t: t, srv: srv, db: db, clock: clock, uploads: uploads, pdfs: pdfs}
 }
 
 // browser is a client with its own cookie jar that doesn't follow redirects.

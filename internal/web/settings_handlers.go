@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/trevorwinser/tinvoice/internal/date"
+	"github.com/trevorwinser/tinvoice/internal/fsutil"
 	"github.com/trevorwinser/tinvoice/internal/gmail"
 	"github.com/trevorwinser/tinvoice/internal/invoice"
 	"github.com/trevorwinser/tinvoice/internal/money"
@@ -190,7 +191,7 @@ func (s *server) uploadLogo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := "logo." + ext
-	if err := writeFileAtomic(filepath.Join(s.UploadsDir, name), b); err != nil {
+	if err := fsutil.WriteFileAtomic(filepath.Join(s.UploadsDir, name), b); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -252,28 +253,6 @@ func (s *server) serveLogo(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Write(b)
-}
-
-// writeFileAtomic writes to a temp file in the same folder and renames it
-// into place, so a crash never leaves a half-written file.
-func writeFileAtomic(path string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".upload-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // no-op after a successful rename
-	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
 }
 
 // ---------- Invoicing (PRD S3) ----------

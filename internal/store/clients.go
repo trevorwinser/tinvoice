@@ -134,7 +134,11 @@ func (db *DB) SetClientArchived(ctx context.Context, id int64, archived bool, no
 
 // GetClient loads one client.
 func (db *DB) GetClient(ctx context.Context, id int64) (Client, error) {
-	c, err := scanClient(db.R.QueryRowContext(ctx, "SELECT "+clientCols+" FROM clients WHERE id = ?", id))
+	return getClient(ctx, db.R, id)
+}
+
+func getClient(ctx context.Context, q querier, id int64) (Client, error) {
+	c, err := scanClient(q.QueryRowContext(ctx, "SELECT "+clientCols+" FROM clients WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/trevorwinser/tinvoice/internal/invoice"
 	"github.com/trevorwinser/tinvoice/internal/money"
 	"github.com/trevorwinser/tinvoice/internal/store"
+	iv "github.com/trevorwinser/tinvoice/internal/view" // invoice view model
 )
 
 const (
@@ -384,13 +385,13 @@ func (s *server) loadInvoice(w http.ResponseWriter, r *http.Request) (store.Invo
 }
 
 type invoiceViewData struct {
-	Inv      store.Invoice
-	Totals   invoice.Totals
-	Currency money.Currency
-	Status   invoice.Status
-	Overdue  bool
-	Balance  money.Minor
-	HasRate  bool // show the Qty and Rate columns
+	Inv         store.Invoice
+	View        iv.Invoice
+	Status      invoice.Status
+	Overdue     bool
+	Balance     money.Minor
+	CanMarkSent bool // finalized, not sent, not void
+	CanVoid     bool // finalized, not void, no payments
 }
 
 func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
@@ -398,25 +399,27 @@ func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	t, err := inv.Totals()
+	s.renderInvoice(w, r, http.StatusOK, inv, nil, nil)
+}
+
+// renderInvoice shows the invoice page; errs and form carry a rejected void.
+func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice,
+	errs formErrors, form map[string]string) {
+	v, err := s.invoiceView(r.Context(), inv)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	if inv.Frozen != nil {
-		// Finalized: the frozen figures are the record.
-		t.Subtotal, t.Discount, t.Tax, t.Total = inv.Frozen.Subtotal, inv.Frozen.Discount, inv.Frozen.Tax, inv.Frozen.Total
+	facts := inv.Facts(v.Total)
+	st := facts.Status()
+	d := invoiceViewData{Inv: inv, View: v, Status: st, Overdue: facts.Overdue(s.today()), Balance: facts.Balance(),
+		CanMarkSent: inv.FinalizedAt != nil && inv.SentAt == nil && inv.VoidedAt == nil,
+		CanVoid:     inv.FinalizedAt != nil && inv.VoidedAt == nil && inv.Paid == 0}
+	pv := view{Nav: "invoices", Data: d, Errors: errs, Form: form}
+	if len(errs) == 0 {
+		pv.Flash = flash(r)
 	}
-	cur, _ := money.Lookup(inv.Currency)
-	facts := inv.Facts(t.Total)
-	d := invoiceViewData{Inv: inv, Totals: t, Currency: cur, Status: facts.Status(),
-		Overdue: facts.Overdue(s.today()), Balance: facts.Balance()}
-	for _, l := range inv.Lines {
-		if l.Kind == invoice.Rate {
-			d.HasRate = true
-		}
-	}
-	s.render(w, r, http.StatusOK, "invoice", view{Nav: "invoices", Flash: flash(r), Data: d})
+	s.render(w, r, status, "invoice", pv)
 }
 
 // ---------- edit / update ----------

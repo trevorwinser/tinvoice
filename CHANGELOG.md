@@ -6,6 +6,13 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- PDF invoices: US Letter, with your logo, business and client details, the lines, per-rate tax, totals, notes, terms and payment instructions. Long invoices continue onto more pages with the table header repeated. When every line is fixed-price the Qty and Rate columns are left out.
+- Preview a draft's PDF at any time; it's marked with a DRAFT watermark and has no number.
+- Finalize an invoice: it gets the next number, its totals and the business and client details are frozen, and its PDF is saved. A confirmation page shows the number first. Finalized invoices can't be edited.
+- Mark an invoice as sent by hand (a draft is finalized first), and void an invoice with a reason. Void invoices keep their number, and their numbers are never reused.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
