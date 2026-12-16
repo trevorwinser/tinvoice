@@ -57,7 +57,7 @@
     <thead><tr>
       <th>Description</th>
       {{if $v.HasRate}}<th class="num">Qty</th><th class="num">Rate</th>{{end}}
-      <th class="num">Tax</th><th class="num">Amount</th>
+      {{if $v.HasTax}}<th class="num">Tax</th>{{end}}<th class="num">Amount</th>
     </tr></thead>
     <tbody>
     {{range $v.Lines}}
@@ -71,7 +71,7 @@
             <td class="num empty-cell"></td><td class="num empty-cell"></td>
           {{end}}
         {{end}}
-        <td class="num" data-label="Tax">{{pct .TaxBP}}</td>
+        {{if $v.HasTax}}<td class="num" data-label="Tax">{{pct .TaxBP}}</td>{{end}}
         <td class="num" data-label="Amount">{{money .Amount $cur}}</td>
       </tr>
     {{end}}

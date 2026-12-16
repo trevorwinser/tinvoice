@@ -29,6 +29,7 @@ type Invoice struct {
 
 	Lines   []Line
 	HasRate bool // any quantity × rate line; if not, Qty and Rate columns are left out
+	HasTax  bool // any line taxed above 0%; if not, the Tax column is left out
 
 	Subtotal      money.Minor
 	Discount      money.Minor
@@ -98,6 +99,7 @@ func Build(inv store.Invoice, live store.Snapshot) (Invoice, error) {
 	for _, l := range inv.Lines {
 		line := Line{Description: l.Description, Rate: l.Kind == invoice.Rate, UnitPrice: l.UnitPrice,
 			TaxBP: l.TaxBP, Amount: l.Amount}
+		v.HasTax = v.HasTax || l.TaxBP != 0
 		if line.Rate {
 			v.HasRate = true
 			line.Qty = money.FormatQuantity(l.QuantityMilli)

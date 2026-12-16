@@ -101,6 +101,24 @@ func TestInvoiceLifecycle(t *testing.T) {
 	contains(t, r, "PDF file missing")
 }
 
+// Credits are fixed lines; a rate line needs a positive quantity and a
+// rate of zero or more. An untaxed invoice has no Tax column.
+func TestRateLineRulesAndTaxColumn(t *testing.T) {
+	e, b := signedIn(t)
+	lake := newClient(t, e, store.Client{Name: "Lakeside Clinic"})
+	r := b.post("/invoices", invoiceValues(lake.ID, "2026-03-10", "", "rate|Support|0|hrs|-1000|0"))
+	expect(t, r, 422, "")
+	contains(t, r, "Enter a quantity above 0.", "A rate can&#39;t be negative")
+	r = b.post("/invoices", invoiceValues(lake.ID, "2026-03-10", "", "rate|Support|-2|hrs|100|0"))
+	contains(t, r, "Enter a quantity above 0.")
+
+	r = b.post("/invoices", invoiceValues(lake.ID, "2026-03-10", "", "rate|Support|2|hrs|0|0", "fixed|Credit|||-50|0"))
+	p := fmt.Sprintf("/invoices/%d", idFrom(t, r.location, "/invoices/", "?done=saved"))
+	r = b.get(p)
+	contains(t, r, "-$50.00")
+	notContains(t, r, `<th class="num">Tax</th>`)
+}
+
 func TestFinalizeRefused(t *testing.T) {
 	e, b := signedIn(t)
 	lake := newClient(t, e, store.Client{Name: "Lakeside Clinic"})

@@ -242,10 +242,17 @@ func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentCli
 			l.UnitPrice = p
 		}
 		if l.Kind == invoice.Rate {
+			// Credits are fixed lines with a negative amount (design §8.3), so a
+			// rate line is a positive quantity at a rate of zero or more.
 			if q, err := money.ParseQuantity(row.Qty); err != nil || row.Qty == "" {
 				row.Errors["qty"] = "Enter a quantity (up to 3 decimals)."
+			} else if q <= 0 {
+				row.Errors["qty"] = "Enter a quantity above 0."
 			} else {
 				l.QuantityMilli = q
+			}
+			if _, bad := row.Errors["price"]; !bad && l.UnitPrice < 0 {
+				row.Errors["price"] = "A rate can't be negative. For a credit, use a fixed line with a negative amount."
 			}
 			if len([]rune(row.Unit)) > 20 {
 				row.Errors["unit"] = "Keep the unit short."

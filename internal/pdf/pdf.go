@@ -310,11 +310,7 @@ func (d *doc) columns() []column {
 				return money.Format(l.UnitPrice, cur)
 			}})
 	}
-	taxed := false
-	for _, l := range v.Lines {
-		taxed = taxed || l.TaxBP != 0
-	}
-	if taxed {
+	if v.HasTax {
 		cols = append(cols, column{"Tax", 50, gopdf.Right, func(l view.Line) string { return money.FormatPercent(l.TaxBP) }})
 	}
 	cols = append(cols, column{"Amount", 92, gopdf.Right, func(l view.Line) string { return money.Format(l.Amount, cur) }})

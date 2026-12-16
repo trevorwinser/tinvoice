@@ -43,7 +43,7 @@ func TestDraftUsesLiveData(t *testing.T) {
 	if len(v.Taxes) != 1 || v.Taxes[0].Label != "Tax 13%" || v.Taxes[0].Amount != 57330 {
 		t.Errorf("taxes = %+v", v.Taxes)
 	}
-	if !v.HasRate || v.Lines[0].Rate || v.Lines[0].Qty != "" || v.Lines[1].Qty != "7.5 hrs" {
+	if !v.HasRate || !v.HasTax || v.Lines[0].Rate || v.Lines[0].Qty != "" || v.Lines[1].Qty != "7.5 hrs" {
 		t.Errorf("lines = %+v", v.Lines)
 	}
 }

@@ -37,6 +37,7 @@ func sample(draft bool, lines ...view.Line) view.Invoice {
 	}
 	for _, l := range lines {
 		v.HasRate = v.HasRate || l.Rate
+		v.HasTax = v.HasTax || l.TaxBP != 0
 		v.Subtotal += l.Amount
 	}
 	v.Discount = v.Subtotal / 10

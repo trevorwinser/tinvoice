@@ -319,7 +319,7 @@ The compose window opens in the browser's default Google account. Choosing a dif
 - Layout, top to bottom:
   1. Logo and business block (left); "INVOICE", number, issue/due dates (right).
   2. Bill-to block (left); an "Amount due" box with the total and due date (right).
-  3. Line-item table (Description, Qty, Rate, Tax %, Amount). The Tax column is left out when every line is at 0%.
+  3. Line-item table (Description, Qty, Rate, Tax %, Amount). The Tax column is left out when every line is at 0%, on the invoice page as well as the PDF.
      - A `rate` line shows its quantity with the unit (e.g. `7.5 hrs`) and its unit price.
      - A `fixed` line leaves Qty and Rate blank and shows only the amount.
      - If every line on the invoice is `fixed`, the Qty and Rate columns are left out entirely, giving a clean fixed-price invoice.
@@ -380,6 +380,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 - An empty due date means "issue date + the client's payment terms"; with JavaScript the field fills in as you pick the client or change the issue date, until you edit it yourself.
 - Dates are typed as `YYYY-MM-DD` text, not `<input type="date">`, whose display follows the browser's locale (PRD §11.2).
 - Rows with no description, quantity or price are ignored. A fixed line's quantity and unit are discarded on save. Drafts may have no lines; finalizing will require at least one (M7).
+- A rate line needs a quantity above 0 and a rate of 0 or more. A credit is a fixed line with a negative amount, so each discount or refund reads as one clear line.
 - Pressing Enter in a field saves the draft.
 - Leaving the form with unsaved changes (a link, the back button, reload or closing the tab) asks the browser to confirm, via `beforeunload`. Browsers show their own wording. A form re-shown after a failed save or "Add 5 more rows" counts as unsaved from the start (`data-unsaved`). Without JavaScript there is no warning.
 - Duplicating copies client, lines, discount, notes and terms into a draft dated today, with the due date from the client's current terms; a fixed-amount discount is dropped if the currency has changed.
