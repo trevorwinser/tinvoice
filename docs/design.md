@@ -227,11 +227,11 @@ CREATE TABLE payments (
 3. Discount:
    - `percent`: `discount = round(subtotal × bp / 10000)`.
    - `fixed`: `discount = min(value, subtotal)`.
-4. Spread the discount across lines in proportion to their amounts, using the largest-remainder method so the shares add up exactly to `discount`.
+4. Spread the discount across lines in proportion to their amounts, using the largest-remainder method so the shares add up exactly to `discount`. Each exact share is floored, then the leftover cents go one each to the lines with the largest remainders; earlier lines win ties. A credit line gets a negative share, so every line shrinks by the same fraction. When the subtotal is zero or negative there is no discount.
 5. Group lines by `tax_bp`. For each group, `tax = round((Σ group amount − Σ group discount share) × bp / 10000)`.
 6. `tax_total = Σ group taxes`; `total = subtotal − discount + tax_total`.
 
-The PDF and UI show a tax line for each rate (e.g. "Tax 13%: $130.00"). These rules get table-driven tests, including edge cases: zero lines, a 100% discount, a line with a negative amount (a credit line, which is allowed), and many small lines whose individual rounding adds up.
+The PDF and UI show a tax line for each rate above 0%, in ascending order (e.g. "Tax 13%: $130.00"). The arithmetic works on big integers, and any single amount is capped at 10^15 minor units, so a large quantity times a large price is an error rather than a silent overflow. These rules get table-driven tests, including edge cases: zero lines, a 100% discount, a line with a negative amount (a credit line, which is allowed), and many small lines whose individual rounding adds up.
 
 ### 5.2 Invoice lifecycle
 
@@ -245,7 +245,7 @@ status(inv, paid_total, today):
   sent_at == NULL                           → finalized
   paid_total > 0                            → partially_paid
   else                                      → sent
-overdue = status ∈ {sent, partially_paid} && due_date < today   (shown as a badge/filter)
+overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0   (shown as a badge/filter)
 ```
 
 "Today" is the date in the configured `TZ` (§9).
@@ -263,7 +263,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today   (shown as a ba
 
 ### 5.3 Invoice numbering
 
-- The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to n digits). It must contain `{SEQ}`.
+- The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to at least n digits, 1–9). It must contain `{SEQ}` exactly once. Other characters are limited to letters, digits, `-`, `_` and `.`, because the number is also the PDF's file name; the format is at most 40 characters.
 - **Scope:** if the format contains `{YYYY}` or `{YY}`, the sequence restarts every year (`scope` = issue-date year). Otherwise there's one running sequence (`scope = 0`).
 - Finalizing runs in a single `BEGIN IMMEDIATE` transaction: read `next_seq` for the scope (default 1), format the number, write the invoice, then increment. The `UNIQUE(number)` constraint is a last line of defense.
 - The "Next number" setting (S3) edits `next_seq` for the current scope. The UI warns if the new value is lower than a number already issued.

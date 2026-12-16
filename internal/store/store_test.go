@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/trevorwinser/tinvoice/internal/gmail"
 )
 
 func openTemp(t *testing.T) (*DB, string) {
@@ -70,8 +72,9 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"SELECT email_subject_tmpl, email_body_tmpl FROM settings WHERE id = 1").Scan(&subject, &body); err != nil {
 		t.Fatal(err)
 	}
-	if subject != "Invoice {{.Number}} from {{.BusinessName}}" || !strings.Contains(body, "due {{.DueDate}}") {
-		t.Errorf("unexpected templates: %q / %q", subject, body)
+	// The seed must match the gmail package's defaults exactly.
+	if subject != gmail.DefaultSubject || body != gmail.DefaultBody {
+		t.Errorf("seeded templates differ from gmail defaults:\n%q\n%q", subject, body)
 	}
 
 	// No backup for a brand-new database.

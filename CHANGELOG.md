@@ -6,6 +6,10 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Domain core, not yet visible in the app: exact money arithmetic, invoice totals with shared discounts and per-rate tax, derived invoice status and overdue rules, invoice number formats, and the Gmail compose link and email templates.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
