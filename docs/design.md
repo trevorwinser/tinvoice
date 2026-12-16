@@ -266,7 +266,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 - The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to at least n digits, 1–9). It must contain `{SEQ}` exactly once. Other characters are limited to letters, digits, `-`, `_` and `.`, because the number is also the PDF's file name; the format is at most 40 characters.
 - **Scope:** if the format contains `{YYYY}` or `{YY}`, the sequence restarts every year (`scope` = issue-date year). Otherwise there's one running sequence (`scope = 0`).
 - Finalizing runs in a single `BEGIN IMMEDIATE` transaction: read `next_seq` for the scope (default 1), format the number, write the invoice, then increment. The `UNIQUE(number)` constraint is a last line of defense.
-- The "Next number" setting (S3) edits `next_seq` for the current scope. The UI warns if the new value is lower than a number already issued.
+- The "Next number" setting (S3) edits `next_seq` for the current scope (today's year, for a yearly format). Lowering it needs an explicit confirmation, and a value whose number is already on an invoice is refused.
 
 ## 6. Gmail send flow (PRD E1/E2/E5)
 
@@ -324,7 +324,7 @@ The compose window opens in the browser's default Google account. Choosing a dif
   5. Notes and terms; payment instructions; footer.
 - **Drafts:** rendered on demand with the number shown as "DRAFT" and a light diagonal "DRAFT" watermark (PRD I5).
 - **Finalized invoices:** rendered once when finalized and written to `/data/pdfs/{number}.pdf` (temp file then rename, for atomicity). Later downloads serve that file. The PDF deliberately doesn't show the current paid status, so it always matches what the client received.
-- Logo: PNG or JPEG uploads only, up to 1 MB, resized to fit a 60 mm × 25 mm box.
+- Logo: PNG or JPEG uploads only, up to 1 MB, resized to fit a 60 mm × 25 mm box. The type is detected from the file's bytes (not its name), the image must decode, and it may be at most 4000 pixels on each side. It's written to `/data/uploads/logo.png` or `logo.jpg` (temp file, then rename), replacing the other if present.
 
 ## 8. Web layer
 
@@ -336,7 +336,7 @@ The compose window opens in the browser's default Google account. Choosing a dif
 | `GET /login`, `POST /login`, `POST /logout` | Auth. |
 | `GET /` | Dashboard (D1). |
 | `GET /clients`, `GET /clients/new`, `POST /clients` | List (search, show archived), create. |
-| `GET /clients/{id}`, `POST /clients/{id}`, `POST /clients/{id}/archive` | Client detail with invoices and balance (C2), edit, archive or unarchive. |
+| `GET /clients/{id}`, `GET /clients/{id}/edit`, `POST /clients/{id}`, `POST /clients/{id}/archive` | Client detail with invoices and balance (C2), edit, archive or unarchive. |
 | `GET /invoices` | List with filters: `status`, `client`, `from`, `to`, `q`, `sort` (D2/I8). |
 | `GET /invoices/new?client=`, `POST /invoices` | New draft. |
 | `GET /invoices/{id}` | Detail: lines, totals, payments, send panel (or the send record once sent). |
@@ -347,8 +347,9 @@ The compose window opens in the browser's default Google account. Choosing a dif
 | `POST /invoices/{id}/send/compose`, `/send/confirm` | Gmail checklist (§6). |
 | `POST /invoices/{id}/payments`, `POST /payments/{id}/delete` | Payments. |
 | `GET /export/invoices.csv`, `GET /export/payments.csv` | CSV (`from`, `to` params). |
-| `GET /settings`, `POST /settings/{section}` | Business, invoicing, email templates, account (change password). |
-| `POST /settings/logo` | Logo upload (multipart). |
+| `GET /settings/{section}`, `POST /settings/{section}` | Sections: business, invoicing, email (with a preview button), about (read-only). `GET /settings` goes to business. |
+| `GET /settings/account`, `POST /settings/account/password` | Account page, change password. |
+| `GET /settings/logo`, `POST /settings/logo`, `POST /settings/logo/delete` | Serve, upload (multipart), remove the logo. |
 | `GET /settings/backup` | Download backup zip (B2). |
 | `GET /healthz` | Liveness: `200 ok` if the DB answers a ping. No auth needed. |
 | `GET /static/*` | Embedded assets, served with long cache headers and a content hash in the URL. |

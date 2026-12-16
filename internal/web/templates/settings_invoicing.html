@@ -1,0 +1,87 @@
+{{define "title"}}Invoicing settings{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  {{template "settings-nav" .Section}}
+  <div>
+    {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    {{if .Errors}}<div class="alert error">Nothing was saved. Fix the highlighted fields and try again.</div>{{end}}
+    <form method="post" action="/settings/invoicing" novalidate>
+      <section class="card">
+        <h2>Numbering</h2>
+        <div class="form-narrow">
+          <div class="field{{if .Errors.number_format}} has-error{{end}}">
+            <label for="number_format">Number format</label>
+            <input type="text" id="number_format" name="number_format" value="{{.Form.number_format}}" class="mono" spellcheck="false">
+            <span class="hint"><code>{YYYY}</code> year, <code>{YY}</code> 2-digit year, <code>{MM}</code> month, <code>{SEQ}</code> sequence, <code>{SEQ:3}</code> sequence padded to 3 digits. With a year in the format, numbering restarts each year.</span>
+            {{template "field-error" .Errors.number_format}}
+          </div>
+          <div class="field{{if .Errors.next_seq}} has-error{{end}}">
+            <label for="next_seq">Next number{{.Data.ScopeLabel}}</label>
+            <input type="number" id="next_seq" name="next_seq" value="{{.Form.next_seq}}" min="1" step="1" inputmode="numeric">
+            {{with .Data.NextNumber}}<span class="hint">The next invoice you finalize will be <strong class="mono">{{.}}</strong>. Moving from another app? Set this to continue your numbering.</span>{{end}}
+            {{template "field-error" .Errors.next_seq}}
+            {{if .Data.NeedConfirm}}
+            <label class="check"><input type="checkbox" name="confirm_lower" value="1"> Yes, use a lower number</label>
+            {{end}}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Defaults for new invoices</h2>
+        <p class="muted">A client's own currency and terms override these.</p>
+        <div class="form-narrow">
+          <div class="field{{if .Errors.default_currency}} has-error{{end}}">
+            <label for="default_currency">Currency</label>
+            <select id="default_currency" name="default_currency">
+              {{$cur := .Form.default_currency}}
+              {{range currencies}}<option value="{{.Code}}"{{if eq .Code $cur}} selected{{end}}>{{.Code}} — {{.Name}}</option>{{end}}
+            </select>
+            {{template "field-error" .Errors.default_currency}}
+          </div>
+          <div class="field{{if .Errors.default_terms_days}} has-error{{end}}">
+            <label for="default_terms_days">Payment terms (days)</label>
+            <input type="number" id="default_terms_days" name="default_terms_days" value="{{.Form.default_terms_days}}" min="0" max="365" inputmode="numeric">
+            <span class="hint">The due date is the issue date plus this many days. 30 = Net 30; 0 = due on receipt.</span>
+            {{template "field-error" .Errors.default_terms_days}}
+          </div>
+          <div class="field{{if .Errors.default_tax}} has-error{{end}}">
+            <label for="default_tax">Tax rate (%)</label>
+            <input type="text" id="default_tax" name="default_tax" value="{{.Form.default_tax}}" inputmode="decimal">
+            <span class="hint">Applied to new lines; each line's rate can be changed.</span>
+            {{template "field-error" .Errors.default_tax}}
+          </div>
+          <fieldset class="field{{if .Errors.default_line_kind}} has-error{{end}}">
+            <legend>New lines are</legend>
+            <label class="check"><input type="radio" name="default_line_kind" value="rate"{{if eq .Form.default_line_kind "rate"}} checked{{end}}> Quantity × rate (e.g. hours)</label>
+            <label class="check"><input type="radio" name="default_line_kind" value="fixed"{{if eq .Form.default_line_kind "fixed"}} checked{{end}}> Fixed price</label>
+            {{template "field-error" .Errors.default_line_kind}}
+          </fieldset>
+          <div class="field{{if .Errors.default_unit}} has-error{{end}}">
+            <label for="default_unit">Unit</label>
+            <input type="text" id="default_unit" name="default_unit" value="{{.Form.default_unit}}">
+            <span class="hint">For quantity × rate lines, e.g. hrs, days, items.</span>
+            {{template "field-error" .Errors.default_unit}}
+          </div>
+          <div class="field{{if .Errors.default_notes}} has-error{{end}}">
+            <label for="default_notes">Notes</label>
+            <textarea id="default_notes" name="default_notes" rows="3">{{.Form.default_notes}}</textarea>
+            <span class="hint">Pre-filled on each new invoice, e.g. "Thank you for your business."</span>
+            {{template "field-error" .Errors.default_notes}}
+          </div>
+          <div class="field{{if .Errors.default_footer}} has-error{{end}}">
+            <label for="default_footer">Footer</label>
+            <textarea id="default_footer" name="default_footer" rows="2">{{.Form.default_footer}}</textarea>
+            <span class="hint">Small print at the bottom of every invoice page.</span>
+            {{template "field-error" .Errors.default_footer}}
+          </div>
+        </div>
+      </section>
+      <div class="actions"><button type="submit">Save</button></div>
+    </form>
+  </div>
+</div>
+{{end}}

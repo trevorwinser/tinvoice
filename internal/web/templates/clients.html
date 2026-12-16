@@ -1,0 +1,38 @@
+{{define "title"}}Clients{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Clients</h1>
+  <a class="button" href="/clients/new">New client</a>
+</div>
+{{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+{{if or .Data.Total .Data.Q .Data.ShowArchived}}
+<form method="get" action="/clients" class="toolbar" role="search">
+  <input type="search" name="q" value="{{.Data.Q}}" placeholder="Search name, contact or email" aria-label="Search clients">
+  <label class="check"><input type="checkbox" name="archived" value="1"{{if .Data.ShowArchived}} checked{{end}}> Show archived</label>
+  <button type="submit" class="secondary">Search</button>
+  {{if or .Data.Q .Data.ShowArchived}}<a href="/clients">Clear</a>{{end}}
+</form>
+{{end}}
+<div class="card flush">
+{{if .Data.Clients}}
+  <table class="stack">
+    <thead><tr><th>Name</th><th>Contact</th><th>Email</th><th>Currency</th><th>Terms</th></tr></thead>
+    <tbody>
+    {{range .Data.Clients}}
+      <tr>
+        <td data-label="Name"><a href="/clients/{{.ID}}">{{.Name}}</a>{{if .Archived}} <span class="badge muted-badge">archived</span>{{end}}</td>
+        <td data-label="Contact">{{.ContactName}}</td>
+        <td data-label="Email">{{with .Emails}}{{index . 0}}{{if gt (len .) 1}} <span class="muted">+{{len (slice . 1)}}</span>{{end}}{{end}}</td>
+        <td data-label="Currency">{{with .Currency}}{{.}}{{else}}<span class="muted">default</span>{{end}}</td>
+        <td data-label="Terms">{{with .TermsDays}}{{terms .}}{{else}}<span class="muted">default</span>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+{{else if .Data.Q}}
+  <p class="empty">No clients match "{{.Data.Q}}".</p>
+{{else}}
+  <p class="empty">No clients yet. <a href="/clients/new">Add your first client</a>.</p>
+{{end}}
+</div>
+{{end}}

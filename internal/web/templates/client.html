@@ -1,0 +1,39 @@
+{{define "title"}}{{.Data.Client.Name}}{{end}}
+{{define "content"}}
+{{$c := .Data.Client}}
+<p class="crumbs"><a href="/clients">Clients</a></p>
+<div class="page-header">
+  <h1>{{$c.Name}}{{if $c.Archived}} <span class="badge muted-badge">archived</span>{{end}}</h1>
+  <div class="actions tight">
+    <a class="button secondary" href="/clients/{{$c.ID}}/edit">Edit</a>
+    <form method="post" action="/clients/{{$c.ID}}/archive" class="inline">
+      {{if $c.Archived}}
+        <input type="hidden" name="archived" value="0">
+        <button type="submit" class="secondary">Restore</button>
+      {{else}}
+        <input type="hidden" name="archived" value="1">
+        <button type="submit" class="secondary">Archive</button>
+      {{end}}
+    </form>
+  </div>
+</div>
+{{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+{{if $c.Archived}}<div class="alert info">This client is archived: it's hidden from the client list and won't be offered for new invoices. Restore it to bill them again.</div>{{end}}
+
+<section class="card">
+  <dl class="details">
+    <dt>Contact</dt><dd>{{with $c.ContactName}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
+    <dt>Email</dt><dd>{{range $i, $e := $c.Emails}}{{if $i}}<br>{{end}}<a href="mailto:{{$e}}">{{$e}}</a>{{else}}<span class="muted">— add one before sending invoices</span>{{end}}</dd>
+    <dt>Billing address</dt><dd class="pre-line">{{with $c.BillingAddress}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
+    <dt>Tax / VAT ID</dt><dd>{{with $c.TaxID}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
+    <dt>Currency</dt><dd>{{.Data.Currency}}</dd>
+    <dt>Terms</dt><dd>{{.Data.Terms}}</dd>
+    {{with $c.Notes}}<dt>Notes</dt><dd class="pre-line">{{.}}</dd>{{end}}
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Invoices</h2>
+  <p class="muted">No invoices yet. Invoices for this client and their outstanding balance will be listed here.</p>
+</section>
+{{end}}

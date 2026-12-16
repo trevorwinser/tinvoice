@@ -1,0 +1,51 @@
+{{define "title"}}Email settings{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  {{template "settings-nav" .Section}}
+  <div>
+    {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    <section class="card">
+      <h2>Email template</h2>
+      <p class="muted">Used to pre-fill the Gmail draft when you send an invoice. You can still edit each email before sending.</p>
+      <form method="post" action="/settings/email" novalidate>
+        <div class="field{{if .Errors.subject}} has-error{{end}}">
+          <label for="subject">Subject</label>
+          <input type="text" id="subject" name="subject" value="{{.Form.subject}}" spellcheck="false">
+          {{template "field-error" .Errors.subject}}
+        </div>
+        <div class="field{{if .Errors.body}} has-error{{end}}">
+          <label for="body">Body</label>
+          <textarea id="body" name="body" rows="9" spellcheck="false">{{.Form.body}}</textarea>
+          {{template "field-error" .Errors.body}}
+          <span class="hint">Placeholders: <code>{{"{{"}}.Number}}</code> <code>{{"{{"}}.ClientName}}</code> <code>{{"{{"}}.ContactName}}</code> <code>{{"{{"}}.Total}}</code> <code>{{"{{"}}.Balance}}</code> <code>{{"{{"}}.DueDate}}</code> <code>{{"{{"}}.IssueDate}}</code> <code>{{"{{"}}.BusinessName}}</code></span>
+        </div>
+        <div class="field">
+          <label class="check"><input type="checkbox" name="bcc_self" value="1"{{if .Form.bcc_self}} checked{{end}}> BCC myself{{with .Data.BusinessEmail}} ({{.}}){{end}}</label>
+          {{if not .Data.BusinessEmail}}<span class="hint">Add your email under <a href="/settings/business">Business</a> for this to work.</span>{{end}}
+        </div>
+        <div class="actions">
+          <button type="submit" name="action" value="save">Save</button>
+          <button type="submit" name="action" value="preview" class="secondary">Preview</button>
+          {{if .Data.Previewing}}<span class="muted">Preview of your edits; not saved yet.</span>{{end}}
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Preview</h2>
+      <p class="muted">With sample data: invoice INV-2026-003 to Sam at Harbor Cafe.</p>
+      {{if .Data.PreviewErr}}
+        <div class="alert error">{{.Data.PreviewErr}}</div>
+      {{else}}
+        <div class="email-preview">
+          <div class="email-subject">{{.Data.Subject}}</div>
+          <div class="email-body">{{.Data.Body}}</div>
+        </div>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}
