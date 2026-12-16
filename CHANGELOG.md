@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 ### Added
 
 - Record payments on an invoice: date, amount, method and a note. The form starts with today's date and the balance, and suggests methods you've used. Partial payments move the invoice to partially paid, then paid.
