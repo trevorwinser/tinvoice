@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/trevorwinser/tinvoice/internal/backup"
 	"github.com/trevorwinser/tinvoice/internal/date"
@@ -121,6 +122,10 @@ func (s *server) backupDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tinvoice-backup-%s.zip"`, s.today()))
 	w.Header().Set("Cache-Control", "no-store")
+	// The server's write timeout suits pages, not a zip of every PDF over a
+	// slow link: give the backup longer. A writer that can't set deadlines
+	// keeps the default, so the error is ignored.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(15 * time.Minute))
 	err := backup.Write(r.Context(), w, backup.Options{
 		DB: s.Store.W, TempDir: s.DataDir, Now: s.Now(),
 		Dirs: map[string]string{"uploads": s.UploadsDir, "pdfs": s.PDFsDir},

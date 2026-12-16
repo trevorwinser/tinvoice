@@ -57,13 +57,18 @@
     if (!btn) return;
     const row = btn.closest(".line");
     if (btn.hasAttribute("data-remove")) {
+      // Keep the keyboard user in the list: focus the neighbouring line.
+      let target = row;
       if (rows().length > 1) {
+        const all = rows(), i = all.indexOf(row);
+        target = all[i + 1] || all[i - 1];
         row.remove();
       } else {
         row.querySelectorAll('input[type="text"]').forEach(i => {
           if (i.name !== "line_unit" && i.name !== "line_tax") i.value = "";
         });
       }
+      target.querySelector('[name="line_desc"]').focus();
     } else if (btn.dataset.move === "-1") {
       const prev = row.previousElementSibling;
       if (prev && !prev.classList.contains("line-head")) lines.insertBefore(row, prev);

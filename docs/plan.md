@@ -215,3 +215,27 @@ Rough size, part-time solo with Claude Code: M0–M3 about 1 week, M4–M7 about
 | CSP `form-action` blocks the redirect to Gmail in some browser | 8.3 | Cross-browser check; if it's blocked, drop `form-action` or switch step 2 to a GET link that records the event with JS `sendBeacon`. |
 | The JS and Go totals drift apart | 6.3 | Shared fixtures; the server's figure is always the one stored. |
 | GHCR permissions or multi-arch build problems | M2 | Fixed while the app is still empty, which is when it's cheapest to fix. |
+
+---
+
+## 5. M11 notes
+
+**11.1 End-to-end test.** `internal/web/e2e_test.go` (`TestEndToEnd`) runs setup → business profile → client → draft (hourly + fixed lines) → draft PDF → finalize → checklist (PDF, Gmail compose, mark as sent) → partial payment → paid → dashboard → CSV export → backup zip, all over HTTP. It then unzips the backup into a new data folder, starts a second instance on it, signs in and checks the invoice, its PDF and the export are unchanged (a code-level version of the 11.5 drill).
+
+**11.2 Security checklist.**
+
+- [x] Security headers and CSP on every response (`TestSecurityHeadersAndAssets`); no inline script or style, so `script-src 'self'` holds.
+- [x] Cross-origin POSTs refused (`TestCrossOriginPostRejected`).
+- [x] Session cookie `HttpOnly`, `SameSite=Lax`, `Secure` when `TINVOICE_SECURE_COOKIE=true` (`TestCookieFlags`); tokens stored as SHA-256; sliding expiry; changing the password signs out other sessions.
+- [x] Login throttling with doubling lockouts (`TestLoginLockout`); no open redirect via `next` (`TestLoginRejectsOpenRedirect`).
+- [x] Logo upload checked by content and size (`TestLogoUpload`).
+- [x] `/setup` is 404 once an account exists (`TestSetupFlow`).
+- [x] Server read/write/idle timeouts; the backup download extends its own write deadline.
+- [x] `govulncheck` in CI (no findings at v1.0.0).
+- [ ] On the NAS behind Tailscale Serve: confirm the cookie shows `Secure` in the browser's dev tools.
+
+**11.3 Phones.** Every signed-in page was loaded in headless Edge at 375 px and checked for horizontal overflow; all 18 pass after the fixes listed in the changelog. Keyboard: focus stays in the line list after removing a line.
+
+**11.4 Performance (local, Windows, seeded data).** Pages 2–3 ms, draft PDF 6 ms, stored PDF 2 ms; idle working set about 21 MB. To record on the NAS: `docker stats` idle memory and the image size (`docker image ls`).
+
+**11.5 Restore drill on the NAS** (to do): clone the latest snapshot of the dataset to a new dataset, run a second app from it on another port, sign in and check the latest invoices and PDFs.

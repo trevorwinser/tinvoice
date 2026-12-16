@@ -6,6 +6,21 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Works properly on a phone: long email addresses and paths wrap instead of pushing the page sideways, the settings menu fits, invoice line fields are labelled (Qty, Unit, Rate, Tax %) when the column headings are hidden, and fixed lines no longer show empty Qty/Rate rows.
+- The payment date is typed as YYYY-MM-DD like every other date, instead of the browser's date picker.
+- Removing an invoice line with the keyboard keeps focus on the next line.
+- README: what tinvoice does, screenshots, configuration and security notes; the TrueNAS example pins `1.0.0`.
+
+### Fixed
+
+- A backup download over a slow connection is no longer cut off after 60 seconds.
+
+### Security
+
+- CI checks dependencies and the Go standard library for known vulnerabilities (`govulncheck`).
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

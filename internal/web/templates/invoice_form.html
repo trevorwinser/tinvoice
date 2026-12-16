@@ -133,18 +133,22 @@
     {{template "field-error" .Errors.desc}}
   </div>
   <div class="cell rate-only{{if .Errors.qty}} has-error{{end}}">
+    <span class="cell-label" aria-hidden="true">Qty</span>
     <input type="text" name="line_qty" value="{{.Qty}}" aria-label="Quantity" placeholder="Qty" inputmode="decimal">
     {{template "field-error" .Errors.qty}}
   </div>
   <div class="cell rate-only{{if .Errors.unit}} has-error{{end}}">
+    <span class="cell-label" aria-hidden="true">Unit</span>
     <input type="text" name="line_unit" value="{{.Unit}}" aria-label="Unit" placeholder="Unit" list="unit-options" maxlength="20">
     {{template "field-error" .Errors.unit}}
   </div>
   <div class="cell{{if .Errors.price}} has-error{{end}}">
+    <span class="cell-label" aria-hidden="true">Rate</span>
     <input type="text" name="line_price" value="{{.Price}}" aria-label="Rate" placeholder="0.00" inputmode="decimal" class="num">
     {{template "field-error" .Errors.price}}
   </div>
   <div class="cell{{if .Errors.tax}} has-error{{end}}">
+    <span class="cell-label" aria-hidden="true">Tax %</span>
     <input type="text" name="line_tax" value="{{.Tax}}" aria-label="Tax %" inputmode="decimal" class="num">
     {{template "field-error" .Errors.tax}}
   </div>
