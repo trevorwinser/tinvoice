@@ -37,6 +37,7 @@ type Deps struct {
 	Location       *time.Location
 	DataDir        string // shown on Settings → About
 	UploadsDir     string // where the logo is stored
+	PDFsDir        string // finalized invoices' PDFs
 	Limiter        *auth.Limiter
 	PasswordParams auth.Params
 	Now            func() time.Time
@@ -120,6 +121,12 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /invoices/{id}", s.authed(s.invoiceUpdate))
 	mux.Handle("POST /invoices/{id}/delete", s.authed(s.invoiceDelete))
 	mux.Handle("POST /invoices/{id}/duplicate", s.authed(s.invoiceDuplicate))
+	mux.Handle("GET /invoices/{id}/pdf", s.authed(s.invoicePDF))
+	mux.Handle("GET /invoices/{id}/finalize", s.authed(s.finalizeConfirm))
+	mux.Handle("POST /invoices/{id}/finalize", s.authed(s.invoiceFinalize))
+	mux.Handle("GET /invoices/{id}/mark-sent", s.authed(s.markSentConfirm))
+	mux.Handle("POST /invoices/{id}/mark-sent", s.authed(s.invoiceMarkSent))
+	mux.Handle("POST /invoices/{id}/void", s.authed(s.invoiceVoid))
 
 	mux.HandleFunc("/", s.notFound)
 

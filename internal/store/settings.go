@@ -38,9 +38,13 @@ const settingsCols = `business_name, business_address, business_email, business_
 
 // GetSettings reads the settings row (seeded by migration 0001).
 func (db *DB) GetSettings(ctx context.Context) (Settings, error) {
+	return getSettings(ctx, db.R)
+}
+
+func getSettings(ctx context.Context, q querier) (Settings, error) {
 	var s Settings
 	var logo sql.NullString
-	err := db.R.QueryRowContext(ctx, "SELECT "+settingsCols+" FROM settings WHERE id = 1").Scan(
+	err := q.QueryRowContext(ctx, "SELECT "+settingsCols+" FROM settings WHERE id = 1").Scan(
 		&s.BusinessName, &s.BusinessAddress, &s.BusinessEmail, &s.BusinessPhone,
 		&s.BusinessTaxID, &s.PaymentInstructions, &logo, &s.NumberFormat, &s.DefaultCurrency,
 		&s.DefaultTermsDays, &s.DefaultTaxBP, &s.DefaultLineKind, &s.DefaultUnit, &s.DefaultNotes,

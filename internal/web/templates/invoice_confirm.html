@@ -1,0 +1,40 @@
+{{define "title"}}{{if eq .Data.Action "finalize"}}Finalize invoice{{else}}Mark as sent{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$inv := $d.Inv}}{{$v := $d.View}}
+<p class="crumbs"><a href="/invoices">Invoices</a> · <a href="/invoices/{{$inv.ID}}">Draft</a></p>
+<div class="page-header">
+  <h1>{{if eq $d.Action "finalize"}}Finalize this invoice?{{else}}Mark this invoice as sent?{{end}}</h1>
+</div>
+{{with $d.Error}}<div class="alert error">{{.}}</div>{{end}}
+
+<section class="card">
+  <dl class="details">
+    <dt>Number</dt><dd><strong class="mono">{{$d.NextNumber}}</strong></dd>
+    <dt>Bill to</dt><dd>{{$v.Client.Name}}</dd>
+    <dt>Issued</dt><dd>{{$v.IssueDate}}</dd>
+    <dt>Due</dt><dd>{{$v.DueDate}}</dd>
+    <dt>Lines</dt><dd>{{len $v.Lines}}</dd>
+    <dt>Total</dt><dd><strong>{{money $v.Total $v.Currency}}</strong> {{$v.Currency.Code}}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  {{if eq $d.Action "finalize"}}
+  <p>Finalizing gives the invoice its number and saves its PDF. After that its lines, amounts, client and dates
+     can't be changed: to correct it you void it and issue a new one.</p>
+  {{else}}
+  <p>Use this when you've delivered the invoice some other way than the Gmail checklist. The draft is finalized first:
+     it gets its number, its PDF is saved and it can't be edited any more. Then it's marked as sent today.</p>
+  {{end}}
+  <p class="hint">The business and client details are copied onto the invoice as they are now, so later edits to them
+     don't change it. <a href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">Preview the PDF</a> first if you like.</p>
+  {{if not $d.Error}}
+  <form method="post" action="/invoices/{{$inv.ID}}/{{$d.Action}}" class="actions">
+    <button type="submit">{{if eq $d.Action "finalize"}}Finalize as {{$d.NextNumber}}{{else}}Finalize as {{$d.NextNumber}} and mark sent{{end}}</button>
+    <a href="/invoices/{{$inv.ID}}">Cancel</a>
+  </form>
+  {{else}}
+  <div class="actions"><a class="button" href="/invoices/{{$inv.ID}}/edit">Edit draft</a> <a href="/invoices/{{$inv.ID}}">Back</a></div>
+  {{end}}
+</section>
+{{end}}

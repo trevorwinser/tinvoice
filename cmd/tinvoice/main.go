@@ -111,6 +111,7 @@ func serve(ctx context.Context, getenv func(string) string, stdout, stderr io.Wr
 			Location:     cfg.Location,
 			DataDir:      cfg.DataDir,
 			UploadsDir:   cfg.UploadsDir(),
+			PDFsDir:      cfg.PDFsDir(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,

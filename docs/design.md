@@ -65,7 +65,9 @@ tinvoice/
 │  ├─ store/                     # SQLite open, migrations, repositories, transactions
 │  │   └─ migrations/*.sql
 │  ├─ auth/                      # password hashing, sessions, login rate limiter
-│  ├─ pdf/                       # invoice PDF renderer (+ embedded fonts)
+│  ├─ view/                      # invoice view model shared by the invoice page and the PDF
+│  ├─ pdf/                       # invoice PDF renderer (Go fonts, embedded)
+│  ├─ fsutil/                    # atomic file writes (temp file + rename)
 │  ├─ gmail/                     # compose URL builder + email template rendering
 │  ├─ export/                    # CSV writers
 │  ├─ backup/                    # VACUUM INTO + zip streaming
@@ -82,7 +84,7 @@ tinvoice/
 └─ Makefile
 ```
 
-Dependencies only point inward: `web` → `invoice`/`store`/`pdf`/`gmail`/`export` → `money`. The `invoice` and `money` packages have no I/O, so they're easy to unit test.
+Dependencies only point inward: `web` → `view`/`pdf`/`gmail`/`export` → `store`/`invoice` → `money`. `store.Finalize` takes the PDF renderer as a function, so `store` doesn't import `pdf`. The `invoice` and `money` packages have no I/O, so they're easy to unit test.
 
 ## 4. Data model
 
@@ -266,6 +268,8 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 - The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to at least n digits, 1–9). It must contain `{SEQ}` exactly once. Other characters are limited to letters, digits, `-`, `_` and `.`, because the number is also the PDF's file name; the format is at most 40 characters.
 - **Scope:** if the format contains `{YYYY}` or `{YY}`, the sequence restarts every year (`scope` = issue-date year). Otherwise there's one running sequence (`scope = 0`).
 - Finalizing runs in a single `BEGIN IMMEDIATE` transaction: read `next_seq` for the scope (default 1), format the number, write the invoice, then increment. The `UNIQUE(number)` constraint is a last line of defense.
+- Finalizing is refused for a draft with no lines or a total below zero. If the next number is already on an invoice (only possible after lowering "Next number"), it's refused with a message pointing to Settings → Invoicing, and nothing changes.
+- The PDF is rendered and written inside the transaction. If either fails, the transaction rolls back: the invoice stays a draft and the number stays unused. If the commit itself fails after the file is written, the file is removed.
 - The "Next number" setting (S3) edits `next_seq` for the current scope (today's year, for a yearly format). Lowering it needs an explicit confirmation, and a value whose number is already on an invoice is refused.
 
 ## 6. Gmail send flow (PRD E1/E2/E5)
@@ -311,19 +315,22 @@ The compose window opens in the browser's default Google account. Choosing a dif
 ## 7. PDF rendering
 
 - `pdf.Render(snapshot InvoiceView, opts) ([]byte, error)` is a pure function of its input. It renders from the same view model the HTML page uses, so the PDF and the page never disagree.
-- Page: US Letter (fixed in v1). Font: an embedded open-licence TTF (e.g. Inter or Noto Sans) with regular and bold weights, so non-ASCII names render correctly.
+- Page: US Letter (fixed in v1). Font: Go Regular and Go Bold (`golang.org/x/image/font/gofont`, BSD licence), embedded and subset. They cover Latin, Greek and Cyrillic, so accented names render correctly; a character they lack (CJK, emoji) prints as `?` rather than vanishing.
 - Layout, top to bottom:
   1. Logo and business block (left); "INVOICE", number, issue/due dates (right).
-  2. Bill-to block.
-  3. Line-item table (Description, Qty, Rate, Tax %, Amount).
+  2. Bill-to block (left); an "Amount due" box with the total and due date (right).
+  3. Line-item table (Description, Qty, Rate, Tax %, Amount). The Tax column is left out when every line is at 0%, on the invoice page as well as the PDF.
      - A `rate` line shows its quantity with the unit (e.g. `7.5 hrs`) and its unit price.
      - A `fixed` line leaves Qty and Rate blank and shows only the amount.
      - If every line on the invoice is `fixed`, the Qty and Rate columns are left out entirely, giving a clean fixed-price invoice.
      - Long descriptions wrap, and the table continues onto a second page with its header repeated.
-  4. Totals block: subtotal, discount, a tax line per rate, total, amount paid, balance due.
-  5. Notes and terms; payment instructions; footer.
-- **Drafts:** rendered on demand with the number shown as "DRAFT" and a light diagonal "DRAFT" watermark (PRD I5).
-- **Finalized invoices:** rendered once when finalized and written to `/data/pdfs/{number}.pdf` (temp file then rename, for atomicity). Later downloads serve that file. The PDF deliberately doesn't show the current paid status, so it always matches what the client received.
+  4. Totals block: subtotal, discount, a tax line per rate, total. No paid amount or balance: the PDF is what the client was sent.
+  5. Notes and terms; payment instructions. The footer text sits at the foot of the last page.
+  6. With more than one page, each page is numbered ("Page 2 of 3") with the invoice number.
+- **One view model:** `view.Build` turns an invoice into what's printed. For a draft it uses the current settings and client; for a finalized invoice only its `snapshot_json` (business and client details, payment instructions, footer, logo file name and the per-rate tax lines) and frozen totals. The invoice page uses the same model, so the page and the PDF show the same names and figures.
+- **Drafts:** rendered on demand with the number shown as "DRAFT" and a light diagonal "DRAFT" watermark (PRD I5), served inline as `draft-{id}.pdf`.
+- **Finalized invoices:** rendered once when finalized and written to `/data/pdfs/{number}.pdf` (temp file then rename, for atomicity). Later downloads serve that file. The PDF deliberately doesn't show the current paid status, so it always matches what the client received. If the file has gone missing, the download shows an error asking you to restore it from a backup; it isn't silently re-rendered, since a new rendering might differ from what was sent.
+- A logo file that has gone missing is logged and left out, rather than blocking a finalize.
 - Logo: PNG or JPEG uploads only, up to 1 MB, resized to fit a 60 mm × 25 mm box. The type is detected from the file's bytes (not its name), the image must decode, and it may be at most 4000 pixels on each side. It's written to `/data/uploads/logo.png` or `logo.jpg` (temp file, then rename), replacing the other if present.
 
 ## 8. Web layer
@@ -343,6 +350,7 @@ The compose window opens in the browser's default Google account. Choosing a dif
 | `GET /invoices/{id}/edit`, `POST /invoices/{id}` | Edit draft only. |
 | `POST /invoices/{id}/delete` | Delete draft only. |
 | `POST /invoices/{id}/finalize`, `/void`, `/duplicate`, `/mark-sent` | Lifecycle actions (§5.2). |
+| `GET /invoices/{id}/finalize`, `GET /invoices/{id}/mark-sent` | Confirmation pages for a draft, showing the number it will get. |
 | `GET /invoices/{id}/pdf[?for=send]` | PDF (draft preview or frozen file). |
 | `POST /invoices/{id}/send/compose`, `/send/confirm` | Gmail checklist (§6). |
 | `POST /invoices/{id}/payments`, `POST /payments/{id}/delete` | Payments. |
@@ -372,6 +380,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 - An empty due date means "issue date + the client's payment terms"; with JavaScript the field fills in as you pick the client or change the issue date, until you edit it yourself.
 - Dates are typed as `YYYY-MM-DD` text, not `<input type="date">`, whose display follows the browser's locale (PRD §11.2).
 - Rows with no description, quantity or price are ignored. A fixed line's quantity and unit are discarded on save. Drafts may have no lines; finalizing will require at least one (M7).
+- A rate line needs a quantity above 0 and a rate of 0 or more. A credit is a fixed line with a negative amount, so each discount or refund reads as one clear line.
 - Pressing Enter in a field saves the draft.
 - Leaving the form with unsaved changes (a link, the back button, reload or closing the tab) asks the browser to confirm, via `beforeunload`. Browsers show their own wording. A form re-shown after a failed save or "Add 5 more rows" counts as unsaved from the start (`data-unsaved`). Without JavaScript there is no warning.
 - Duplicating copies client, lines, discount, notes and terms into a draft dated today, with the due date from the client's current terms; a fixed-amount discount is dropped if the currency has changed.
@@ -436,6 +445,7 @@ Drafts are excluded. A `from`/`to` filter applies to the issue date (invoices) o
 |---|---|
 | `modernc.org/sqlite` | SQLite driver (pure Go) |
 | `github.com/signintech/gopdf` | PDF rendering (pulls in `phpdave11/gofpdi` and `pkg/errors`) |
+| `golang.org/x/image` | The Go fonts (`font/gofont`, BSD licence), embedded in the PDF |
 | `golang.org/x/crypto` | argon2id |
 
 That is the whole list. Tests use only the standard library.

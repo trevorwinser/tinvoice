@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -64,6 +65,9 @@ type Invoice struct {
 	SentAt      *time.Time
 	VoidedAt    *time.Time
 	VoidReason  string
+	SentMethod  string    // "checklist" or "manual" once sent
+	Snapshot    *Snapshot // business and client details as issued; nil for drafts
+	PDFPath     string    // file name under the PDFs folder; "" for drafts
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Paid        money.Minor
@@ -242,8 +246,8 @@ const invoiceSelect = `SELECT * FROM (
   SELECT i.id, i.client_id, c.name AS client_name, i.number, i.currency, i.issue_date, i.due_date,
     i.discount_kind, i.discount_value, i.notes, i.terms,
     i.subtotal_minor, i.discount_minor, i.tax_minor, i.total_minor,
-    i.finalized_at, i.sent_at, i.voided_at, i.void_reason, i.created_at, i.updated_at,
-    paid, ` + statusSQL + ` AS status
+    i.finalized_at, i.sent_at, i.voided_at, i.void_reason, i.sent_method, i.snapshot_json, i.pdf_path,
+    i.created_at, i.updated_at, paid, ` + statusSQL + ` AS status
   FROM (SELECT inv.*, (SELECT coalesce(sum(p.amount_minor), 0) FROM payments p WHERE p.invoice_id = inv.id) AS paid
         FROM invoices inv) i
   JOIN clients c ON c.id = i.client_id
@@ -254,15 +258,16 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 	var number sql.NullString
 	var issue, due, kind, created, updated, status string
 	var sub, disc, tax, total sql.NullInt64
-	var fin, sent, void sql.NullString
+	var fin, sent, void, method, snap, pdfPath sql.NullString
 	var paid int64
 	err := row.Scan(&inv.ID, &inv.ClientID, &inv.ClientName, &number, &inv.Currency, &issue, &due,
 		&kind, &inv.Discount.Value, &inv.Notes, &inv.Terms, &sub, &disc, &tax, &total,
-		&fin, &sent, &void, &inv.VoidReason, &created, &updated, &paid, &status)
+		&fin, &sent, &void, &inv.VoidReason, &method, &snap, &pdfPath, &created, &updated, &paid, &status)
 	if err != nil {
 		return inv, "", err
 	}
 	inv.Number = number.String
+	inv.SentMethod, inv.PDFPath = method.String, pdfPath.String
 	inv.Discount.Kind = invoice.DiscountKind(kind)
 	inv.Paid = money.Minor(paid)
 	if inv.IssueDate, err = date.Parse(issue); err != nil {
@@ -274,6 +279,15 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 	if total.Valid {
 		inv.Frozen = &invoice.Totals{Subtotal: money.Minor(sub.Int64), Discount: money.Minor(disc.Int64),
 			Tax: money.Minor(tax.Int64), Total: money.Minor(total.Int64)}
+	}
+	if snap.Valid {
+		inv.Snapshot = new(Snapshot)
+		if err := json.Unmarshal([]byte(snap.String), inv.Snapshot); err != nil {
+			return inv, "", fmt.Errorf("invoice %d snapshot: %w", inv.ID, err)
+		}
+		if inv.Frozen != nil {
+			inv.Frozen.TaxGroups = inv.Snapshot.TaxGroups
+		}
 	}
 	for _, p := range []struct {
 		s   sql.NullString
@@ -296,19 +310,23 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 
 // GetInvoice loads one invoice with its lines.
 func (db *DB) GetInvoice(ctx context.Context, id int64) (Invoice, error) {
-	inv, _, err := scanInvoice(db.R.QueryRowContext(ctx, invoiceSelect+" WHERE id = ?", id))
+	return getInvoice(ctx, db.R, id)
+}
+
+func getInvoice(ctx context.Context, q querier, id int64) (Invoice, error) {
+	inv, _, err := scanInvoice(q.QueryRowContext(ctx, invoiceSelect+" WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return inv, ErrNotFound
 	}
 	if err != nil {
 		return inv, err
 	}
-	lines, err := db.lines(ctx, []int64{id})
+	lines, err := getLines(ctx, q, []int64{id})
 	inv.Lines = lines[id]
 	return inv, err
 }
 
-func (db *DB) lines(ctx context.Context, ids []int64) (map[int64][]Line, error) {
+func getLines(ctx context.Context, q querier, ids []int64) (map[int64][]Line, error) {
 	out := map[int64][]Line{}
 	if len(ids) == 0 {
 		return out, nil
@@ -317,7 +335,7 @@ func (db *DB) lines(ctx context.Context, ids []int64) (map[int64][]Line, error) 
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := db.R.QueryContext(ctx, `SELECT invoice_id, description, kind, quantity_milli, unit,
+	rows, err := q.QueryContext(ctx, `SELECT invoice_id, description, kind, quantity_milli, unit,
   unit_price_minor, tax_bp, amount_minor FROM invoice_lines
 WHERE invoice_id IN (?`+strings.Repeat(",?", len(ids)-1)+`) ORDER BY invoice_id, position`, args...)
 	if err != nil {
@@ -443,7 +461,7 @@ func (db *DB) ListInvoices(ctx context.Context, f InvoiceFilter, today date.Date
 	}
 
 	// Draft totals aren't stored; compute them from their lines.
-	lines, err := db.lines(ctx, drafts)
+	lines, err := getLines(ctx, db.R, drafts)
 	if err != nil {
 		return nil, err
 	}

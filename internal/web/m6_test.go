@@ -178,12 +178,8 @@ func TestFinalizedInvoiceIsLocked(t *testing.T) {
 	lake := newClient(t, e, store.Client{Name: "Lakeside Clinic"})
 	r := b.post("/invoices", invoiceValues(lake.ID, "2026-03-10", "", "fixed|Fee|||100|0"))
 	id := idFrom(t, r.location, "/invoices/", "?done=saved")
-	if _, err := e.db.W.Exec(`UPDATE invoices SET number = 'INV-2026-001', finalized_at = '2026-03-10T00:00:00Z',
-		subtotal_minor = 10000, discount_minor = 0, tax_minor = 0, total_minor = 10000 WHERE id = ?`, id); err != nil {
-		t.Fatal(err)
-	}
-
 	p := fmt.Sprintf("/invoices/%d", id)
+	expect(t, b.post(p+"/finalize", url.Values{}), 303, p+"?done=finalized")
 	expect(t, b.post(p, invoiceValues(lake.ID, "2026-03-10", "", "fixed|Changed|||1|0")), 409, "")
 	expect(t, b.post(p+"/delete", url.Values{}), 409, "")
 	expect(t, b.get(p+"/edit"), 409, "")

@@ -40,6 +40,12 @@ func flash(r *http.Request) string {
 		return "Client restored."
 	case "deleted":
 		return "Draft deleted."
+	case "finalized":
+		return "Finalized. The invoice has its number and is locked; its PDF is saved."
+	case "sent":
+		return "Marked as sent."
+	case "voided":
+		return "Invoice voided. It keeps its number and stays in your records."
 	case "duplicated":
 		return "Copied into a new draft dated today. Check it over, then save."
 	}

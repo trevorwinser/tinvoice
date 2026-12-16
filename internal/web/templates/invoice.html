@@ -1,6 +1,6 @@
 {{define "title"}}{{with .Data.Inv.Number}}{{.}}{{else}}Draft invoice{{end}}{{end}}
 {{define "content"}}
-{{$d := .Data}}{{$inv := $d.Inv}}{{$cur := $d.Currency}}
+{{$d := .Data}}{{$inv := $d.Inv}}{{$v := $d.View}}{{$cur := $v.Currency}}
 <p class="crumbs"><a href="/invoices">Invoices</a></p>
 <div class="page-header">
   <h1>
@@ -11,6 +11,16 @@
   <div class="actions tight">
     {{if eq $d.Status "draft"}}
       <a class="button" href="/invoices/{{$inv.ID}}/edit">Edit</a>
+      <a class="button secondary" href="/invoices/{{$inv.ID}}/finalize">Finalize…</a>
+      <a class="button secondary" href="/invoices/{{$inv.ID}}/mark-sent">Mark as sent…</a>
+      <a class="button secondary" href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">Preview PDF</a>
+    {{else}}
+      <a class="button" href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">PDF</a>
+      {{if $d.CanMarkSent}}
+      <form method="post" action="/invoices/{{$inv.ID}}/mark-sent" class="inline">
+        <button type="submit" class="secondary">Mark as sent</button>
+      </form>
+      {{end}}
     {{end}}
     <form method="post" action="/invoices/{{$inv.ID}}/duplicate" class="inline">
       <button type="submit" class="secondary">Duplicate</button>
@@ -18,40 +28,50 @@
   </div>
 </div>
 {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+{{if .Errors}}<div class="alert error">The invoice wasn't voided. See below.</div>{{end}}
 {{if eq $d.Status "draft"}}
-<div class="alert info">This is a draft, so it has no number yet. It gets the next number when you finalize it to send.</div>
+<div class="alert info">This is a draft, so it has no number yet. It gets the next number when you finalize it, and then it can't be edited.</div>
+{{else if $inv.VoidedAt}}
+<div class="alert info">Voided on {{date $inv.VoidedAt}}: <span class="pre-line">{{$inv.VoidReason}}</span></div>
 {{end}}
 
 <section class="card">
   <dl class="details">
-    <dt>Bill to</dt><dd><a href="/clients/{{$inv.ClientID}}">{{$inv.ClientName}}</a></dd>
-    <dt>Issued</dt><dd>{{$inv.IssueDate}}</dd>
-    <dt>Due</dt><dd>{{$inv.DueDate}}</dd>
+    <dt>Bill to</dt>
+    <dd>
+      <a href="/clients/{{$inv.ClientID}}">{{$v.Client.Name}}</a>
+      {{with $v.Client.Contact}}<br>{{.}}{{end}}
+      {{with $v.Client.Address}}<br><span class="pre-line">{{.}}</span>{{end}}
+    </dd>
+    <dt>Issued</dt><dd>{{$v.IssueDate}}</dd>
+    <dt>Due</dt><dd>{{$v.DueDate}}</dd>
     <dt>Currency</dt><dd>{{$cur.Code}}</dd>
+    {{with $inv.FinalizedAt}}<dt>Finalized</dt><dd>{{date .}}</dd>{{end}}
+    {{with $inv.SentAt}}<dt>Sent</dt><dd>{{date .}}{{if eq $inv.SentMethod "manual"}} (marked by hand){{end}}</dd>{{end}}
   </dl>
 </section>
 
 <section class="card flush">
-  {{if $inv.Lines}}
+  {{if $v.Lines}}
   <table class="stack lines-table">
     <thead><tr>
       <th>Description</th>
-      {{if $d.HasRate}}<th class="num">Qty</th><th class="num">Rate</th>{{end}}
-      <th class="num">Tax</th><th class="num">Amount</th>
+      {{if $v.HasRate}}<th class="num">Qty</th><th class="num">Rate</th>{{end}}
+      {{if $v.HasTax}}<th class="num">Tax</th>{{end}}<th class="num">Amount</th>
     </tr></thead>
     <tbody>
-    {{range $inv.Lines}}
+    {{range $v.Lines}}
       <tr>
         <td data-label="Description">{{.Description}}</td>
-        {{if $d.HasRate}}
-          {{if eq .Kind "rate"}}
-            <td class="num" data-label="Qty">{{qty .QuantityMilli}}{{with .Unit}} {{.}}{{end}}</td>
+        {{if $v.HasRate}}
+          {{if .Rate}}
+            <td class="num" data-label="Qty">{{.Qty}}</td>
             <td class="num" data-label="Rate">{{money .UnitPrice $cur}}</td>
           {{else}}
             <td class="num empty-cell"></td><td class="num empty-cell"></td>
           {{end}}
         {{end}}
-        <td class="num" data-label="Tax">{{pct .TaxBP}}</td>
+        {{if $v.HasTax}}<td class="num" data-label="Tax">{{pct .TaxBP}}</td>{{end}}
         <td class="num" data-label="Amount">{{money .Amount $cur}}</td>
       </tr>
     {{end}}
@@ -61,12 +81,10 @@
   <p class="empty">No lines yet. <a href="/invoices/{{$inv.ID}}/edit">Add some</a>.</p>
   {{end}}
   <dl class="totals pad">
-    <dt>Subtotal</dt><dd>{{money $d.Totals.Subtotal $cur}}</dd>
-    {{if $d.Totals.Discount}}
-    <dt>Discount{{if eq $inv.Discount.Kind "percent"}} ({{pct $inv.Discount.Value}}){{end}}</dt><dd>−{{money $d.Totals.Discount $cur}}</dd>
-    {{end}}
-    {{range $d.Totals.TaxGroups}}<dt>Tax {{pct .RateBP}}</dt><dd>{{money .Tax $cur}}</dd>{{end}}
-    <dt class="t-total">Total</dt><dd class="t-total">{{money $d.Totals.Total $cur}}</dd>
+    <dt>Subtotal</dt><dd>{{money $v.Subtotal $cur}}</dd>
+    {{if $v.Discount}}<dt>{{$v.DiscountLabel}}</dt><dd>−{{money $v.Discount $cur}}</dd>{{end}}
+    {{range $v.Taxes}}<dt>{{.Label}}</dt><dd>{{money .Amount $cur}}</dd>{{end}}
+    <dt class="t-total">Total</dt><dd class="t-total">{{money $v.Total $cur}}</dd>
     {{if ne $d.Status "draft"}}{{if ne $d.Status "void"}}
     <dt>Paid</dt><dd>{{money $inv.Paid $cur}}</dd>
     <dt class="t-total">Balance</dt><dd class="t-total">{{money $d.Balance $cur}}</dd>
@@ -74,11 +92,11 @@
   </dl>
 </section>
 
-{{if or $inv.Notes $inv.Terms}}
+{{if or $v.Notes $v.Terms}}
 <section class="card">
   <dl class="details">
-    {{with $inv.Notes}}<dt>Notes</dt><dd class="pre-line">{{.}}</dd>{{end}}
-    {{with $inv.Terms}}<dt>Terms</dt><dd class="pre-line">{{.}}</dd>{{end}}
+    {{with $v.Notes}}<dt>Notes</dt><dd class="pre-line">{{.}}</dd>{{end}}
+    {{with $v.Terms}}<dt>Terms</dt><dd class="pre-line">{{.}}</dd>{{end}}
   </dl>
 </section>
 {{end}}
@@ -91,5 +109,20 @@
     <button type="submit" class="danger">Delete draft</button>
   </form>
 </details>
+{{else if $d.CanVoid}}
+<details class="danger-zone"{{if .Errors}} open{{end}}>
+  <summary>Void this invoice…</summary>
+  <form method="post" action="/invoices/{{$inv.ID}}/void" novalidate>
+    <p>A void invoice keeps its number and stays in your records, marked void. Its number is never reused. To correct an invoice, void it and issue a new one (Duplicate makes that quick).</p>
+    <div class="field{{if .Errors.reason}} has-error{{end}}">
+      <label for="reason">Reason</label>
+      <textarea id="reason" name="reason" rows="2" maxlength="500">{{.Form.reason}}</textarea>
+      {{template "field-error" .Errors.reason}}
+    </div>
+    <button type="submit" class="danger">Void invoice</button>
+  </form>
+</details>
+{{else if and (not $inv.VoidedAt) $inv.Paid}}
+<p class="hint">This invoice has payments, so it can't be voided. Delete its payments first.</p>
 {{end}}
 {{end}}
