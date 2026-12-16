@@ -81,7 +81,8 @@
     <dt class="t-total">Total</dt><dd class="t-total">{{money $v.Total $cur}}</dd>
     {{if ne $d.Status "draft"}}{{if ne $d.Status "void"}}
     <dt>Paid</dt><dd>{{money $inv.Paid $cur}}</dd>
-    <dt class="t-total">Balance</dt><dd class="t-total">{{money $d.Balance $cur}}</dd>
+    {{if $d.Overpaid}}<dt class="t-total">Overpaid</dt><dd class="t-total">{{money $d.Overpaid $cur}}</dd>
+    {{else}}<dt class="t-total">Balance</dt><dd class="t-total">{{money $d.Balance $cur}}</dd>{{end}}
     {{end}}{{end}}
   </dl>
 </section>
@@ -99,6 +100,8 @@
 {{else if $inv.SentAt}}{{template "send-record" $inv}}
 {{end}}
 
+{{with $d.Payments}}{{template "payments" $}}{{end}}
+
 {{if eq $d.Status "draft"}}
 <details class="danger-zone">
   <summary>Delete this draft…</summary>
@@ -108,7 +111,7 @@
   </form>
 </details>
 {{else if $d.CanVoid}}
-<details class="danger-zone"{{if .Errors}} open{{end}}>
+<details class="danger-zone"{{if .Errors.reason}} open{{end}}>
   <summary>Void this invoice…</summary>
   <form method="post" action="/invoices/{{$inv.ID}}/void" novalidate>
     <p>A void invoice keeps its number and stays in your records, marked void. Its number is never reused. To correct an invoice, void it and issue a new one (Duplicate makes that quick).</p>
@@ -187,6 +190,68 @@
 {{define "scripts"}}{{if .Data.Send}}
 <script src="{{asset "app.js"}}" defer></script>
 {{end}}{{end}}
+
+{{define "payments"}}{{$d := .Data}}{{$inv := $d.Inv}}{{$p := $d.Payments}}{{$cur := $d.View.Currency}}
+<section class="card" id="payments">
+  <h2>Payments</h2>
+  {{if $p.List}}
+  <table class="stack payments">
+    <thead><tr><th>Date</th><th class="num">Amount</th><th>Method</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+    {{range $p.List}}
+      <tr>
+        <td data-label="Date">{{.PaidOn}}</td>
+        <td data-label="Amount" class="num">{{money .Amount $cur}}</td>
+        <td data-label="Method">{{with .Method}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td data-label="Note" class="pre-line">{{.Note}}</td>
+        <td class="row-actions">
+          <form method="post" action="/payments/{{.ID}}/delete" class="inline">
+            <button type="submit" class="link danger-link" aria-label="Delete the {{money .Amount $cur}} payment of {{.PaidOn}}">Delete</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No payments yet.</p>
+  {{end}}
+
+  {{if $p.CanAdd}}
+  <form method="post" action="/invoices/{{$inv.ID}}/payments" class="payment-form" novalidate>
+    <h3>Record a payment</h3>
+    {{if $p.OverBy}}
+    <div class="alert warning" role="alert">This is {{money $p.OverBy $cur}} more than the balance. Record it anyway, or change the amount.</div>
+    <input type="hidden" name="confirm_over" value="1">
+    {{end}}
+    <div class="grid-4">
+      <div class="field{{if .Errors.paid_on}} has-error{{end}}">
+        <label for="paid_on">Date paid</label>
+        <input type="date" id="paid_on" name="paid_on" value="{{.Form.paid_on}}" required>
+        {{template "field-error" .Errors.paid_on}}
+      </div>
+      <div class="field{{if .Errors.amount}} has-error{{end}}">
+        <label for="amount">Amount ({{$cur.Code}})</label>
+        <input type="text" id="amount" name="amount" value="{{.Form.amount}}" inputmode="decimal" class="num" required>
+        {{template "field-error" .Errors.amount}}
+      </div>
+      <div class="field{{if .Errors.method}} has-error{{end}}">
+        <label for="method">Method</label>
+        <input type="text" id="method" name="method" value="{{.Form.method}}" list="method-options" maxlength="50" placeholder="e.g. e-transfer">
+        <datalist id="method-options">{{range $p.Methods}}<option value="{{.}}"></option>{{end}}</datalist>
+        {{template "field-error" .Errors.method}}
+      </div>
+      <div class="field{{if .Errors.note}} has-error{{end}}">
+        <label for="note">Note</label>
+        <input type="text" id="note" name="note" value="{{.Form.note}}" maxlength="500">
+        {{template "field-error" .Errors.note}}
+      </div>
+    </div>
+    <button type="submit"{{if $p.OverBy}} class="warning-button"{{end}}>{{if $p.OverBy}}Record anyway{{else}}Record payment{{end}}</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
 
 {{define "send-record"}}
 <section class="card" id="send">

@@ -296,16 +296,10 @@ func (s *server) clientShow(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	owed := map[string]money.Minor{}
+	owed := store.Outstanding(d.Invoices)
 	var codes []string
-	for _, inv := range d.Invoices {
-		switch inv.Status {
-		case invoice.StatusFinalized, invoice.StatusSent, invoice.StatusPartiallyPaid:
-			if _, ok := owed[inv.Currency]; !ok {
-				codes = append(codes, inv.Currency)
-			}
-			owed[inv.Currency] += inv.Balance()
-		}
+	for code := range owed {
+		codes = append(codes, code)
 	}
 	sort.Strings(codes)
 	for _, code := range codes {

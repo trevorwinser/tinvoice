@@ -125,6 +125,8 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /invoices/{id}/finalize", s.authed(s.finalizeConfirm))
 	mux.Handle("POST /invoices/{id}/finalize", s.authed(s.invoiceFinalize))
 	mux.Handle("POST /invoices/{id}/void", s.authed(s.invoiceVoid))
+	mux.Handle("POST /invoices/{id}/payments", s.authed(s.paymentAdd))
+	mux.Handle("POST /payments/{id}/delete", s.authed(s.paymentDelete))
 	mux.Handle("POST /invoices/{id}/send/compose", s.authed(s.sendCompose))
 	mux.Handle("POST /invoices/{id}/send/confirm", s.authed(s.sendConfirm))
 
@@ -170,6 +172,7 @@ func (s *server) parsePages() map[string]*template.Template {
 		"currencies": money.Currencies,
 		"terms":      func(days *int) string { return netTerms(*days) },
 		"money":      money.Format,
+		"currency":   func(code string) money.Currency { c, _ := money.Lookup(code); return c },
 		"amountIn": func(m money.Minor, code string) string {
 			c, ok := money.Lookup(code)
 			if !ok {
@@ -302,5 +305,15 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) home(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "home", view{Nav: "dashboard", Flash: flash(r)})
+	st, err := s.Store.GetSettings(r.Context())
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	d, err := s.Store.GetDashboard(r.Context(), s.today(), st.DefaultCurrency)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "home", view{Nav: "dashboard", Flash: flash(r), Data: d})
 }

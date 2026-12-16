@@ -201,6 +201,7 @@ button.link {
   font-weight: 500;
 }
 button.link:hover { background: none; color: var(--accent-hover); text-decoration: underline; }
+button.link.danger-link { color: var(--danger); }
 
 .button.block, button.block { width: 100%; }
 
@@ -275,6 +276,7 @@ form.inline { display: inline; margin: 0; }
 
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5rem; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.5rem; }
+.grid-4 { display: grid; grid-template-columns: 10rem 10rem minmax(0, 1fr) minmax(0, 2fr); gap: 0 1rem; }
 .grid-3 .span-3 { grid-column: 1 / -1; max-width: 28rem; }
 .inline-fields { display: flex; gap: 0.5rem; }
 .inline-fields select { width: auto; flex: 0 0 auto; }
@@ -307,6 +309,8 @@ button.icon:hover { background: var(--bg); color: var(--text); border-color: var
 .totals dd { margin: 0; text-align: right; min-width: 7rem; }
 .totals .t-total { font-weight: 700; color: var(--text); font-size: 1.05rem; border-top: 1px solid var(--border); padding-top: 0.35rem; }
 .totals.pad { padding: 1rem 1.25rem; max-width: 24rem; margin-left: auto; }
+h2.pad, p.pad { padding: 1rem 1.25rem 0; margin: 0; }
+p.pad:last-child { padding-bottom: 1rem; }
 
 .lines-table td.empty-cell { color: var(--muted); }
 
@@ -338,7 +342,7 @@ button.danger:hover { background: #8f1c13; }
 
 @media (max-width: 60rem) {
   .filters { grid-template-columns: 1fr 1fr; }
-  .grid-3 { grid-template-columns: 1fr 1fr; }
+  .grid-3, .grid-4 { grid-template-columns: 1fr 1fr; }
   .line { grid-template-columns: 7rem 1fr 4.5rem 4.5rem; }
   .line-head { display: none; }
   .line { border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; }
@@ -356,7 +360,7 @@ button.danger:hover { background: #8f1c13; }
   .settings { grid-template-columns: 1fr; }
   .settings-nav { flex-direction: row; flex-wrap: wrap; }
   .auth-page main { padding-top: 1.5rem; }
-  .grid-2, .grid-3, .filters { grid-template-columns: 1fr; }
+  .grid-2, .grid-3, .grid-4, .filters { grid-template-columns: 1fr; }
   .line { grid-template-columns: 1fr 1fr; }
   .line > select, .line .cell:nth-of-type(1) { grid-column: 1 / -1; }
   .line-amount { grid-column: 1 / 2; }
@@ -384,3 +388,27 @@ button.danger:hover { background: #8f1c13; }
 .checklist .step-time { color: var(--muted); font-size: 0.85rem; }
 .checklist label.check { margin: 0; }
 [hidden] { display: none !important; }
+
+/* Payments (PRD P1) */
+.payments td.row-actions { text-align: right; width: 1%; white-space: nowrap; }
+.payment-form { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.payment-form h3 { margin: 0 0 0.75rem; font-size: 1rem; }
+button.warning-button { background: #b07800; border-color: #b07800; }
+button.warning-button:hover { background: #8f6100; }
+
+/* Dashboard (PRD D1) */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; color: inherit; text-decoration: none; display: block; }
+a.stat:hover { border-color: var(--accent); }
+.stat .label { display: block; color: var(--muted); font-size: 0.875rem; }
+.stat .value { display: block; font-size: 1.5rem; font-weight: 600; margin-top: 0.25rem; font-variant-numeric: tabular-nums; }
+.stat.alarm .value { color: var(--danger); }
+.other-currencies td, .other-currencies th { white-space: nowrap; }
+.events { list-style: none; margin: 0; padding: 0; }
+.events li { display: flex; gap: 1rem; align-items: baseline; padding: 0.6rem 1.25rem; border-top: 1px solid var(--border); }
+.events li:first-child { border-top: none; }
+.events .when { color: var(--muted); font-size: 0.875rem; min-width: 8.5rem; font-variant-numeric: tabular-nums; }
+.events .what { flex: 1; }
+.events .amount { font-variant-numeric: tabular-nums; }
+@media (max-width: 60rem) { .stats { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 40rem) { .events li { flex-wrap: wrap; gap: 0.25rem 1rem; } }

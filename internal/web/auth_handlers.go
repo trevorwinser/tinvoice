@@ -46,6 +46,10 @@ func flash(r *http.Request) string {
 		return "Marked as sent."
 	case "voided":
 		return "Invoice voided. It keeps its number and stays in your records."
+	case "paid":
+		return "Payment recorded."
+	case "unpaid":
+		return "Payment deleted."
 	case "duplicated":
 		return "Copied into a new draft dated today. Check it over, then save."
 	}

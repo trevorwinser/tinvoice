@@ -266,6 +266,13 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 | Void | finalized, sent, partially paid | Set `voided_at` and the reason. Not allowed if any payments exist; delete them first. |
 | Duplicate | any | Create a new draft with the same client and lines, dated today. |
 
+### 5.2.1 Payments and the dashboard (PRD P1, C2, D1)
+
+- **Recording:** the invoice page has a Payments section once the invoice is finalized: the payments so far, and a form with the date (today), the amount (the balance, when something is owed), the method (suggested from common methods and those used before) and a note. A date in the future is refused. An amount over the balance is shown back with *"This is $X more than the balance"* and a **Record anyway** button (`confirm_over=1`); once saved, the totals show **Overpaid** instead of a negative balance. Payments on a void invoice or a draft are refused.
+- **Deleting** a payment (one entered by mistake) is a button on its row; the status follows the remaining payments.
+- **Client balance (C2):** the client page sums the balance of their finalized, sent and partially paid invoices, per currency.
+- **Dashboard (D1):** four totals in the default currency: outstanding (balance on finalized, sent and partially paid invoices), overdue (the part of that past due, per §5.2), and payments dated in the last 30 days (today included) and this calendar year. Other currencies with anything to show are listed in a table below, unconverted. Void invoices and drafts count for nothing. Then the overdue invoices (oldest due first) and the 10 most recent events: finalized, sent (their timestamps) and payments (when they were recorded), newest first.
+
 ### 5.3 Invoice numbering
 
 - The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to at least n digits, 1–9). It must contain `{SEQ}` exactly once. Other characters are limited to letters, digits, `-`, `_` and `.`, because the number is also the PDF's file name; the format is at most 40 characters.

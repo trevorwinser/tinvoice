@@ -1,19 +1,86 @@
 {{define "title"}}Dashboard{{end}}
 {{define "content"}}
+{{$d := .Data}}
 <div class="page-header">
   <h1>Dashboard</h1>
+  <div class="actions tight"><a class="button" href="/invoices/new">New invoice</a></div>
 </div>
 {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+
+{{if not $d.Any}}
 <div class="card">
   <h2>Welcome, {{.User.Username}}</h2>
-  <p>tinvoice is set up and you're signed in.</p>
   <p>To get ready for your first invoice:</p>
   <ol>
     <li>Fill in your business details and logo under <a href="/settings/business">Settings → Business</a>.</li>
     <li>Check the invoice defaults (number format, currency, terms, tax) under <a href="/settings/invoicing">Settings → Invoicing</a>.</li>
     <li>Add your <a href="/clients">clients</a>.</li>
-    <li><a href="/invoices/new">Create an invoice</a> and save it as a draft.</li>
+    <li><a href="/invoices/new">Create an invoice</a>, finalize it and send it through Gmail.</li>
   </ol>
-  <p class="muted">PDFs and sending through Gmail arrive in the next releases.</p>
+</div>
+{{end}}
+
+{{with index $d.Totals 0}}{{$cur := currency .Currency}}
+<div class="stats">
+  <a class="stat" href="/invoices?status=unpaid"><span class="label">Outstanding</span><span class="value">{{money .Outstanding $cur}}</span></a>
+  <a class="stat{{if .Overdue}} alarm{{end}}" href="/invoices?status=overdue"><span class="label">Overdue</span><span class="value">{{money .Overdue $cur}}</span></a>
+  <div class="stat"><span class="label">Paid, last 30 days</span><span class="value">{{money .Paid30 $cur}}</span></div>
+  <div class="stat"><span class="label">Paid this year</span><span class="value">{{money .PaidYear $cur}}</span></div>
+</div>
+{{end}}
+
+{{if gt (len $d.Totals) 1}}
+<section class="card flush">
+  <h2 class="pad">Other currencies</h2>
+  <table class="stack other-currencies">
+    <thead><tr><th>Currency</th><th class="num">Outstanding</th><th class="num">Overdue</th><th class="num">Paid, last 30 days</th><th class="num">Paid this year</th></tr></thead>
+    <tbody>
+    {{range slice $d.Totals 1}}{{$cur := currency .Currency}}
+      <tr>
+        <td data-label="Currency">{{.Currency}}</td>
+        <td data-label="Outstanding" class="num">{{money .Outstanding $cur}}</td>
+        <td data-label="Overdue" class="num">{{money .Overdue $cur}}</td>
+        <td data-label="Paid, last 30 days" class="num">{{money .Paid30 $cur}}</td>
+        <td data-label="Paid this year" class="num">{{money .PaidYear $cur}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="hint pad">Totals are kept per currency and aren't converted.</p>
+</section>
+{{end}}
+
+<div class="section-header"><h2>Overdue</h2>{{if $d.Overdue}}<a href="/invoices?status=overdue">See in invoices</a>{{end}}</div>
+<div class="card flush">
+{{if $d.Overdue}}
+  <table class="stack">
+    <thead><tr><th>Number</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <tbody>{{range $d.Overdue}}{{template "invoice-row" .}}{{end}}</tbody>
+  </table>
+{{else}}
+  <p class="empty">Nothing is overdue.</p>
+{{end}}
+</div>
+
+<div class="section-header"><h2>Recent activity</h2></div>
+<div class="card flush">
+{{if $d.Recent}}
+  <ul class="events">
+  {{range $d.Recent}}{{$cur := currency .Currency}}
+    <li>
+      <span class="when">{{datetime .At}}</span>
+      <span class="what">
+        {{if eq .Kind "payment"}}Payment received on
+        {{else if eq .Kind "sent"}}Sent
+        {{else}}Finalized{{end}}
+        <a href="/invoices/{{.InvoiceID}}" class="mono">{{.Number}}</a> · {{.Client}}
+      </span>
+      <span class="amount">{{money .Amount $cur}}</span>
+    </li>
+  {{end}}
+  </ul>
+{{else}}
+  <p class="empty">Invoices you finalize, send and get paid for will show up here.</p>
+{{end}}
 </div>
 {{end}}
