@@ -7,7 +7,7 @@
 </div>
 {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
 
-<form method="get" action="/invoices" class="filters card" role="search">
+<form method="get" action="/invoices" class="filters card" role="search" id="invoice-filters">
   <div class="field">
     <label for="f-q">Search</label>
     <input type="search" id="f-q" name="q" value="{{$d.Filter.q}}" placeholder="Number or client">
@@ -42,7 +42,7 @@
     </select>
   </div>
   <div class="filter-actions">
-    <button type="submit" class="secondary">Apply</button>
+    <button type="submit" class="secondary no-js-only">Apply</button>
     {{if $d.Filtered}}<a href="/invoices">Clear</a>{{end}}
   </div>
 </form>
@@ -63,3 +63,5 @@
 {{end}}
 </div>
 {{end}}
+
+{{define "scripts"}}<script src="{{asset "app.js"}}" defer></script>{{end}}

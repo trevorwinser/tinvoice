@@ -407,9 +407,11 @@ type invoiceViewData struct {
 	Status      invoice.Status
 	Overdue     bool
 	Balance     money.Minor
-	CanMarkSent bool       // finalized, not sent, not void
-	CanVoid     bool       // finalized, not void, no payments
-	Send        *sendPanel // the Gmail checklist; nil unless finalized, unsent and not void
+	CanMarkSent bool           // finalized, not sent, not void
+	CanVoid     bool           // finalized, not void, no payments
+	Send        *sendPanel     // the Gmail checklist; nil unless finalized, unsent and not void
+	Payments    *paymentsPanel // nil for drafts
+	Overpaid    money.Minor    // > 0 when more was paid than the total
 }
 
 func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
@@ -424,6 +426,13 @@ func (s *server) invoiceShow(w http.ResponseWriter, r *http.Request) {
 // or Gmail step, and override the send panel's starting values.
 func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice,
 	errs formErrors, form map[string]string) {
+	s.renderInvoiceWith(w, r, status, inv, errs, form, 0)
+}
+
+// renderInvoiceWith also carries a payment that's more than the balance
+// (overBy > 0), to be confirmed.
+func (s *server) renderInvoiceWith(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice,
+	errs formErrors, form map[string]string, overBy money.Minor) {
 	v, err := s.invoiceView(r.Context(), inv)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -434,18 +443,37 @@ func (s *server) renderInvoice(w http.ResponseWriter, r *http.Request, status in
 	d := invoiceViewData{Inv: inv, View: v, Status: st, Overdue: facts.Overdue(s.today()), Balance: facts.Balance(),
 		CanMarkSent: inv.FinalizedAt != nil && inv.SentAt == nil && inv.VoidedAt == nil,
 		CanVoid:     inv.FinalizedAt != nil && inv.VoidedAt == nil && inv.Paid == 0}
+	if d.Balance < 0 {
+		d.Overpaid = -d.Balance
+	}
+	defaults := map[string]string{}
 	if d.CanMarkSent {
-		panel, defaults, err := s.sendDefaults(r.Context(), inv, v)
+		panel, sendForm, err := s.sendDefaults(r.Context(), inv, v)
 		if err != nil {
 			s.serverError(w, r, err)
 			return
 		}
 		d.Send = panel
-		for k, val := range form {
+		for k, val := range sendForm {
 			defaults[k] = val
 		}
-		form = defaults
 	}
+	payments, payForm, err := s.paymentsFor(r.Context(), inv, d.Balance)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if payments != nil {
+		payments.OverBy = overBy
+		d.Payments = payments
+		for k, val := range payForm {
+			defaults[k] = val
+		}
+	}
+	for k, val := range form {
+		defaults[k] = val
+	}
+	form = defaults
 	pv := view{Nav: "invoices", Data: d, Errors: errs, Form: form}
 	if len(errs) == 0 {
 		pv.Flash = flash(r)

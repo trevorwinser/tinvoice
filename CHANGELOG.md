@@ -6,6 +6,17 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Record payments on an invoice: date, amount, method and a note. The form starts with today's date and the balance, and suggests methods you've used. Partial payments move the invoice to partially paid, then paid.
+- Recording more than the balance warns first ("This is $50.00 more than the balance") and can be saved anyway; the invoice then shows how much was overpaid.
+- Delete a payment entered by mistake.
+- The dashboard shows what's outstanding and overdue, and what was paid in the last 30 days and this year, in your default currency, with other currencies listed separately. Below are the overdue invoices and recent activity (finalized, sent, payments).
+
+### Changed
+
+- The invoice list's filters apply as you change them; there's no Apply button (it's still there if JavaScript is off).
+
 ## [0.6.0] - 2026-12-16
 
 ### Added
