@@ -146,6 +146,7 @@ The container runs as UID/GID 568, has a built-in health check (`/tinvoice healt
 
 ## Docs
 
+- In the app: **Help** (user guide) and **Help → Acceptance criteria** (a printable test checklist)
 - [Product requirements](docs/prd.md)
 - [Design](docs/design.md)
 - [Implementation plan](docs/plan.md)

@@ -6,6 +6,10 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Help in the menu: a user guide covering every feature, and a printable acceptance checklist (criteria with how to check each, a sign-off and feedback questions) for trying tinvoice out.
+
 ### Changed
 
 - Works properly on a phone: long email addresses and paths wrap instead of pushing the page sideways, the settings menu fits, invoice line fields are labelled (Qty, Unit, Rate, Tax %) when the column headings are hidden, and fixed lines no longer show empty Qty/Rate rows.

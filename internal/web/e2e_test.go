@@ -157,3 +157,21 @@ func unzipTo(t *testing.T, data []byte, dir string) {
 		rc.Close()
 	}
 }
+
+func TestHelpPages(t *testing.T) {
+	e, b := signedIn(t)
+	r := b.get("/help")
+	expect(t, r, 200, "")
+	contains(t, r, `href="/help" aria-current="page"`, "What tinvoice is", "Sending through Gmail",
+		"<code>{{.Number}}</code>", `href="/help/acceptance"`, `class="badge status-partially_paid"`)
+
+	r = b.get("/help/acceptance")
+	expect(t, r, 200, "")
+	contains(t, r, "Acceptance criteria", `<td data-label="ID" class="mono">INV-02</td>`, "$5,005.80",
+		"Overall acceptance", "<td>v-test</td>")
+	if n := strings.Count(r.body, `data-label="ID"`); n < 40 {
+		t.Errorf("only %d criteria", n)
+	}
+
+	expect(t, e.browser().get("/help"), 303, "/login?next=%2Fhelp")
+}

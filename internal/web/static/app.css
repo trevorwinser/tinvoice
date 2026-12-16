@@ -360,7 +360,8 @@ button.danger:hover { background: #8f1c13; }
 
 @media (max-width: 40rem) {
   .site-header .inner { gap: 0.5rem 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
-  .nav { order: 3; flex-basis: 100%; }
+  .nav { order: 3; flex-basis: 100%; gap: 0; }
+  .nav a { padding-left: 0.35rem; padding-right: 0.35rem; }
   .account { margin-left: auto; }
   .account button.link { padding: 0.6rem 0.25rem; }
   .settings { grid-template-columns: minmax(0, 1fr); }
@@ -431,3 +432,49 @@ a.stat:hover { border-color: var(--accent); }
 .export-form .inline-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem; }
 .export-form .inline-fields .field { width: 10rem; }
 .export-form .inline-fields button { margin-bottom: 1rem; }
+
+/* ---------- help pages ---------- */
+
+.help { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.help-nav { position: sticky; top: 1rem; padding: 1rem 1.25rem; }
+.help-nav ol { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.35rem; }
+.help-body { display: grid; gap: 1.25rem; }
+.help-body .card, .acceptance .card { margin-bottom: 0; scroll-margin-top: 1rem; }
+.help-body h3 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+.help-body table { margin: 0.5rem 0 1rem; }
+.faq dt { font-weight: 600; margin-top: 0.9rem; }
+.faq dt:first-child { margin-top: 0; }
+.faq dd { margin: 0.2rem 0 0; }
+.acceptance { display: grid; gap: 1.25rem; }
+.table-scroll { overflow-x: auto; }
+/* Fixed widths so every area's table lines up with the others. */
+.ac-table { table-layout: fixed; min-width: 44rem; }
+.ac-table th:nth-child(1) { width: 5.5rem; }
+.ac-table th:nth-child(2) { width: 32%; }
+.ac-table th:nth-child(3) { width: 36%; }
+.ac-table th:nth-child(4) { width: 5.5rem; }
+.signoff { max-width: 32rem; margin-top: 1rem; }
+.signoff th { width: 10rem; }
+.signoff td { border-bottom: 1px solid var(--text); height: 2rem; }
+
+@media (max-width: 60rem) {
+  .help { grid-template-columns: minmax(0, 1fr); }
+  .help-nav { position: static; }
+}
+@media (max-width: 40rem) {
+  table.stack.ac-table { min-width: 0; }
+  /* Long sentences read better under their label than right-aligned beside it. */
+  table.stack.ac-table td { display: block; text-align: left; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  table.stack.ac-table td::before { display: block; font-family: var(--font); font-size: 0.8rem; }
+  table.stack.ac-table td:first-child { font-weight: 600; }
+  table.stack.ac-table td.ac-blank { display: none; }
+}
+
+@media print {
+  .site-header, .site-footer, .page-header .button, .help-nav { display: none; }
+  body { background: #fff; }
+  .card { box-shadow: none; break-inside: avoid-page; }
+  .acceptance .card.flush { break-inside: auto; }
+  .ac-table tr { break-inside: avoid; }
+  .table-scroll { overflow: visible; }
+}

@@ -1,0 +1,186 @@
+{{define "title"}}Help{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Help</h1>
+  <a class="button secondary" href="/help/acceptance">Acceptance criteria</a>
+</div>
+<div class="help">
+  <nav class="help-nav card" aria-label="Help topics">
+    <ol>
+      <li><a href="#about">What tinvoice is</a></li>
+      <li><a href="#start">Getting started</a></li>
+      <li><a href="#clients">Clients</a></li>
+      <li><a href="#drafts">Writing an invoice</a></li>
+      <li><a href="#finalize">Finalizing and numbers</a></li>
+      <li><a href="#send">Sending through Gmail</a></li>
+      <li><a href="#payments">Payments</a></li>
+      <li><a href="#status">Invoice statuses</a></li>
+      <li><a href="#void">Voiding an invoice</a></li>
+      <li><a href="#overview">Dashboard and invoice list</a></li>
+      <li><a href="#export">Export and backup</a></li>
+      <li><a href="#faq">Questions and problems</a></li>
+    </ol>
+  </nav>
+  <div class="help-body">
+
+    <section class="card" id="about">
+      <h2>What tinvoice is</h2>
+      <p>tinvoice is a small invoicing app for one freelancer, running on your own server. It takes you from a new invoice to a PDF in your client's inbox in under two minutes, and shows what is outstanding, overdue and paid.</p>
+      <p>Everything it stores (the database, your logo and every invoice PDF) stays in one data folder on your own hardware. It uses no outside services and never holds your email password. Every date in the app, the PDFs and the CSV files is written YYYY-MM-DD.</p>
+      <p><strong>Not included in version 1:</strong> online card payments, recurring invoices, automatic reminders, quotes, expenses, time tracking, and more than one user or business.</p>
+    </section>
+
+    <section class="card" id="start">
+      <h2>Getting started</h2>
+      <p>The first time you open tinvoice, it asks you to create your account. Choose a username and a password of at least 12 characters. The setup page disappears for good once the account exists.</p>
+      <p>Then fill in <a href="/settings">Settings</a> before writing your first invoice:</p>
+      <table>
+        <thead><tr><th>Page</th><th>What to fill in</th></tr></thead>
+        <tbody>
+          <tr><td><a href="/settings/business">Business</a></td><td>Name, email, address, phone, tax or VAT ID, payment instructions (bank details, accepted methods) and your logo (PNG or JPEG, up to 1 MB). These appear on every PDF.</td></tr>
+          <tr><td><a href="/settings/invoicing">Invoicing</a></td><td>Number format, next number, default currency, payment terms, default tax rate, default line type and unit, your list of units, default notes and footer.</td></tr>
+          <tr><td><a href="/settings/email">Email</a></td><td>The subject and message used when sending through Gmail, and whether to BCC yourself. A preview shows the result.</td></tr>
+          <tr><td><a href="/settings/account">Account</a></td><td>Change your password. This signs out every other browser.</td></tr>
+        </tbody>
+      </table>
+      <h3>Invoice numbers</h3>
+      <p>The number format is built from these parts, for example <code>INV-{YYYY}-{SEQ:3}</code> gives <code>INV-2026-001</code>:</p>
+      <table>
+        <thead><tr><th>Part</th><th>Becomes</th></tr></thead>
+        <tbody>
+          <tr><td><code>{YYYY}</code> / <code>{YY}</code></td><td>The issue date's year, as 2026 or 26. The count restarts each year.</td></tr>
+          <tr><td><code>{MM}</code></td><td>The issue date's month, 01–12.</td></tr>
+          <tr><td><code>{SEQ}</code> / <code>{SEQ:3}</code></td><td>The running number, plain or padded to 3 digits. Required.</td></tr>
+          <tr><td><code>{CLIENT}</code></td><td>The client's code, such as ACME. Each client then has its own count.</td></tr>
+        </tbody>
+      </table>
+      <p>Moving from another tool? Set <strong>Next number</strong> to carry on your existing sequence. tinvoice warns you if it is lower than a number already used.</p>
+      <h3>Email templates</h3>
+      <p>The subject and message can use these placeholders: <code>{{"{{"}}.Number}}</code>, <code>{{"{{"}}.ClientName}}</code>, <code>{{"{{"}}.ContactName}}</code> (the client's name if there is no contact), <code>{{"{{"}}.Total}}</code>, <code>{{"{{"}}.Balance}}</code>, <code>{{"{{"}}.DueDate}}</code>, <code>{{"{{"}}.IssueDate}}</code> and <code>{{"{{"}}.BusinessName}}</code>.</p>
+    </section>
+
+    <section class="card" id="clients">
+      <h2>Clients</h2>
+      <p>Each client has a name, a contact person, one or more email addresses (one per line), a billing address, a tax ID and notes. Add them under <a href="/clients">Clients</a>.</p>
+      <ul>
+        <li><strong>Currency and payment terms</strong> can be set per client; otherwise your defaults apply.</li>
+        <li><strong>Client code</strong> (2–10 letters or digits) is needed only when your number format uses <code>{CLIENT}</code>. It can't change once the client has a finalized invoice.</li>
+        <li><strong>The client page</strong> lists all of the client's invoices and what they still owe.</li>
+        <li><strong>Archiving</strong> hides a client you no longer work with; their invoices stay. Tick <em>Show archived</em> to see them again.</li>
+        <li><strong>Search</strong> matches the name, contact or email address.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="drafts">
+      <h2>Writing an invoice</h2>
+      <p>Click <strong>New invoice</strong>, choose the client and add lines. The invoice is a <strong>draft</strong> until you finalize it: you can save it, come back and change it as often as you like.</p>
+      <ol>
+        <li><strong>Client and dates.</strong> The issue date defaults to today. Leave the due date empty to work it out from the payment terms.</li>
+        <li><strong>Lines.</strong> Each line is either <em>Qty × rate</em> (for example 7.5 hrs × $120.00) or <em>Fixed</em> (a description and an amount). Each line has its own tax rate. Use <strong>Add line</strong>, the ↑ ↓ arrows to reorder and ✕ to remove.</li>
+        <li><strong>Discount</strong> (optional): a percentage or a fixed amount. It is taken off before tax and shared across the lines in proportion to their amounts.</li>
+        <li><strong>Notes and terms</strong> (optional) are printed on the invoice.</li>
+        <li>Click <strong>Save draft</strong>. Totals update as you type, and are worked out again exactly when you save.</li>
+      </ol>
+      <p>Amounts are rounded once per line to the nearest cent, with half a cent rounding up: 2.125 hrs × $85.00 = $180.63. Leaving the page with unsaved changes asks you first.</p>
+      <p>From a draft you can <strong>preview the PDF</strong> (marked DRAFT, with no number), <strong>duplicate</strong> it, or <strong>delete</strong> it. Any invoice, even a paid one, can be duplicated into a new draft.</p>
+    </section>
+
+    <section class="card" id="finalize">
+      <h2>Finalizing and numbers</h2>
+      <p>Finalizing gives the invoice its permanent number and locks it. Click <strong>Finalize…</strong> on the draft; the next page shows the number it will get, and you confirm.</p>
+      <ul>
+        <li>Numbers are given in the order invoices are finalized, so deleting a draft never leaves a gap.</li>
+        <li>The year in the number comes from the <strong>issue date</strong>, not the day you finalize.</li>
+        <li>Once finalized, the client, dates, lines and amounts can't be changed. To correct one, void it and issue a new invoice.</li>
+        <li>The finalized PDF is saved and named after the number, for example <code>INV-2026-007.pdf</code>.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="send">
+      <h2>Sending through Gmail</h2>
+      <p>After finalizing, the invoice page shows the <strong>Send via Gmail</strong> panel. The recipients come from the client's email addresses, and the subject and message from your templates; all can be edited first. You can add CC addresses and choose to BCC yourself.</p>
+      <ol>
+        <li><strong>Download PDF</strong> saves the invoice PDF to your computer.</li>
+        <li><strong>Open Gmail draft</strong> opens Gmail in a new tab with everything filled in. Attach the PDF you just downloaded and press Send in Gmail.</li>
+        <li>Back in tinvoice, click <strong>Mark as sent</strong>.</li>
+      </ol>
+      <p>tinvoice ticks each step as you do it. If you mark it sent before doing steps 1 and 2, it asks you to confirm first. This is also how you mark an invoice sent when you delivered it another way. If you open the Gmail draft twice, the latest recipients and subject are the ones kept.</p>
+      <p>Afterwards the panel is replaced by the <strong>send record</strong>: when the PDF was downloaded, when Gmail was opened, the recipients, the subject, and when it was marked sent (via the checklist or by hand). tinvoice can't see Gmail, so "sent" means you confirmed it. An invoice is sent once; follow-ups are replies in the Gmail thread.</p>
+      <p>You can download the PDF again at any time with the <strong>PDF</strong> button.</p>
+    </section>
+
+    <section class="card" id="payments">
+      <h2>Payments</h2>
+      <p>Record a payment in the <strong>Payments</strong> section of a finalized or sent invoice: the date paid, the amount, the method (e-transfer, cheque and so on) and an optional note.</p>
+      <ul>
+        <li>The form starts with today's date and the remaining balance.</li>
+        <li>Partial payments are fine: the invoice moves to <em>partially paid</em>, then <em>paid</em> once the balance reaches zero.</li>
+        <li>A payment larger than the balance shows a warning such as "This is $50.00 more than the balance." You can still save it; the invoice then shows how much was overpaid.</li>
+        <li>A payment entered by mistake can be deleted, and the status goes back.</li>
+        <li>Payment dates can't be in the future. Drafts and void invoices can't take payments.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="status">
+      <h2>Invoice statuses</h2>
+      <p>tinvoice works out the status from what has happened; you never set it by hand.</p>
+      <table>
+        <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge status-draft">draft</span></td><td>Being written. No number yet; can be changed or deleted.</td></tr>
+          <tr><td><span class="badge status-finalized">finalized</span></td><td>Numbered and locked, not yet sent.</td></tr>
+          <tr><td><span class="badge status-sent">sent</span></td><td>Marked as sent; nothing paid yet.</td></tr>
+          <tr><td><span class="badge status-partially_paid">partially paid</span></td><td>Some of the total has been paid.</td></tr>
+          <tr><td><span class="badge status-paid">paid</span></td><td>The balance is zero (or overpaid).</td></tr>
+          <tr><td><span class="badge status-void">void</span></td><td>Cancelled. Keeps its number and stays visible.</td></tr>
+          <tr><td><span class="badge status-overdue">overdue</span></td><td>Shown beside the status when the due date has passed and a balance remains. It goes away once the invoice is paid.</td></tr>
+        </tbody>
+      </table>
+      <p>An invoice due today is not overdue yet; it becomes overdue the day after. "Today" follows the time zone set for the app.</p>
+    </section>
+
+    <section class="card" id="void">
+      <h2>Voiding an invoice</h2>
+      <p>Void a finalized or sent invoice that should not be paid, for example one with a mistake. Open <strong>Void this invoice…</strong> at the bottom of the invoice page, give a reason and confirm.</p>
+      <p>The invoice keeps its number, stays in your lists marked void, and its number is never reused. An invoice with payments can't be voided; delete its payments first. To replace it, duplicate it, correct the draft and finalize the new one.</p>
+    </section>
+
+    <section class="card" id="overview">
+      <h2>Dashboard and invoice list</h2>
+      <p>The <a href="/">Dashboard</a> shows four totals in your default currency: <strong>outstanding</strong>, <strong>overdue</strong>, <strong>paid in the last 30 days</strong> and <strong>paid this year</strong>. Amounts in other currencies are listed separately, never converted. Below are the overdue invoices and the 10 most recent events (finalized, sent, payments).</p>
+      <p>The <a href="/invoices">Invoices</a> list can be filtered by status, client and issue date range, searched by number or client name, and sorted. Filters apply as soon as you change them, and the page address keeps them, so a filtered list can be bookmarked.</p>
+    </section>
+
+    <section class="card" id="export">
+      <h2>Export and backup</h2>
+      <p>Both are under <a href="/settings/data">Settings → Export &amp; backup</a>.</p>
+      <ul>
+        <li><strong>invoices.csv</strong> lists invoices by issue date; <strong>payments.csv</strong> lists payments by date paid. Leave the dates empty to export everything.</li>
+        <li>Dates are YYYY-MM-DD and amounts plain numbers (no $ or commas), so Google Sheets and Excel can total them straight away. Drafts are never exported.</li>
+        <li>The status is as of the day you export. Overdue is a badge, not a status, so an overdue invoice exports as sent or partially paid.</li>
+        <li><strong>Download backup</strong> saves one zip of the database, your logo and every invoice PDF. It is safe to take while the app is running. Keep it private: it holds your clients' details and your sign-in.</li>
+      </ul>
+      <p>To restore from a backup: stop the app, empty its data folder, unzip the backup into it and start the app again. The project's RESTORE.md covers this and restoring from a server snapshot.</p>
+    </section>
+
+    <section class="card" id="faq">
+      <h2>Questions and problems</h2>
+      <dl class="faq">
+        <dt>I forgot my password.</dt>
+        <dd>Whoever runs the server can reset it with the <code>tinvoice reset-password</code> command (see the README). Every browser is signed out.</dd>
+        <dt>Sign-in says to wait.</dt>
+        <dd>After five wrong passwords in 15 minutes, sign-in pauses for a while, and longer each time. Wait, or restart the app to clear it.</dd>
+        <dt>I need to change a finalized invoice.</dt>
+        <dd>Finalized invoices are locked so your records can be trusted. Void it, duplicate it, correct the draft and finalize the copy.</dd>
+        <dt>Gmail opened in the wrong Google account.</dt>
+        <dd>Gmail uses the account you're signed in to in that browser. Switch accounts in Gmail, then click <strong>Open Gmail draft</strong> again.</dd>
+        <dt>Invoices show as overdue a day early or late.</dt>
+        <dd>The app's time zone is wrong. Settings → About shows it; it is set with <code>TZ</code> in the app's configuration.</dd>
+        <dt>Which version am I running?</dt>
+        <dd>The version is at the bottom of every page and in Settings → About.</dd>
+      </dl>
+    </section>
+
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,170 @@
+{{define "title"}}Acceptance criteria{{end}}
+{{define "ac"}}<tr><td data-label="ID" class="mono">{{index . 0}}</td><td data-label="Criterion">{{index . 1}}</td><td data-label="How to check">{{index . 2}}</td><td data-label="Result" class="ac-blank"></td><td data-label="Notes" class="ac-blank"></td></tr>{{end}}
+{{define "ac-head"}}<thead><tr><th>ID</th><th>Criterion</th><th>How to check</th><th>Result</th><th>Notes</th></tr></thead>{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Acceptance criteria</h1>
+  <a class="button secondary" href="/help">User guide</a>
+</div>
+<div class="acceptance">
+  <section class="card">
+    <h2>How to use this page</h2>
+    <p>tinvoice version 1.0 is accepted when every criterion below passes in your own use. Work through each area with your real or test data, and mark each row <strong>Pass</strong>, <strong>Fail</strong> or <strong>Not tried</strong>.</p>
+    <ul>
+      <li>Print this page (or save it as PDF) to fill in the Result and Notes columns.</li>
+      <li>When something fails or feels wrong, note the criterion ID (for example <span class="mono">INV-04</span>), what you did, what you expected and what happened.</li>
+      <li>Ideas and annoyances count as feedback too, even when a criterion passes.</li>
+      <li>The <a href="/help">user guide</a> explains how each feature works.</li>
+    </ul>
+    <p class="muted">Before you start: use a recent Chrome, Firefox, Safari or Edge, be signed in to the Gmail account you send invoices from, and have a phone handy for the phone checks.</p>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Account and security</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "ACC-01" "First run asks you to create an account, then never again." "On a new install, create the account. Visit /setup afterwards: it is not found.")}}
+      {{template "ac" (list "ACC-02" "Passwords shorter than 12 characters are refused." "Try an 11-character password on setup or Settings → Account.")}}
+      {{template "ac" (list "ACC-03" "Every page except sign-in needs you to be signed in." "Sign out, then open an invoice's address directly: you go to sign-in and come back to it afterwards.")}}
+      {{template "ac" (list "ACC-04" "Repeated wrong passwords pause sign-in." "Enter a wrong password five times: the sixth attempt is refused even with the right password.")}}
+      {{template "ac" (list "ACC-05" "Changing your password signs out other browsers." "Sign in on two browsers, change the password in one: the other is signed out.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Settings</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "SET-01" "Your business profile and logo appear on invoice PDFs." "Fill in Settings → Business, upload a logo, then preview a draft's PDF.")}}
+      {{template "ac" (list "SET-02" "Only PNG or JPEG logos up to 1 MB are accepted." "Try uploading a larger image and a non-image file: both are refused with a message.")}}
+      {{template "ac" (list "SET-03" "An invalid number format is refused with a clear message." "Enter a format without {SEQ}, or with an unknown part like {DAY}.")}}
+      {{template "ac" (list "SET-04" "New invoices start with your default currency, terms, tax rate and notes." "Change the defaults, then start a new invoice for a client with no overrides.")}}
+      {{template "ac" (list "SET-05" "The email preview matches what Gmail receives." "Edit the templates in Settings → Email, check the preview, then send an invoice (SND-02).")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Clients</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "CLI-01" "Clients can be added, edited, searched and archived." "Add two clients, edit one, search by contact name, archive one and find it with Show archived.")}}
+      {{template "ac" (list "CLI-02" "A client's own currency and payment terms override your defaults." "Give a client CAD and Net 15; a new invoice for them uses CAD and a due date 15 days out.")}}
+      {{template "ac" (list "CLI-03" "The client page lists their invoices and what they still owe." "Open a client with a partly paid invoice: the outstanding amount matches the invoice balance.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Writing invoices</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "INV-01" "An invoice can mix fixed-price and quantity × rate lines, each with its own tax rate." "Add a fixed line and an hourly line with different tax rates; the PDF shows both correctly.")}}
+      {{template "ac" (list "INV-02" "Totals are exact to the cent." "Lines: Website redesign $4,000 at 13%; Support 7.5 hrs × $120 at 13%; 2 items × $12.50 at 0%; 10% discount. Total must be $5,005.80 (tax $573.30).")}}
+      {{template "ac" (list "INV-03" "Rounding is once per line, half a cent up." "2.125 hrs × $85.00 shows $180.63.")}}
+      {{template "ac" (list "INV-04" "The due date follows the payment terms unless you change it." "Issue date 2026-03-10 with Net 30 gives 2026-04-09.")}}
+      {{template "ac" (list "INV-05" "Drafts can be saved and edited any number of times." "Save a draft, leave, come back, change a line and save again.")}}
+      {{template "ac" (list "INV-06" "Leaving a draft with unsaved changes asks first." "Edit a line, then click another page in the menu.")}}
+      {{template "ac" (list "INV-07" "A draft's PDF preview is marked DRAFT and has no number." "Click PDF on a draft.")}}
+      {{template "ac" (list "INV-08" "Any invoice can be duplicated into a new draft." "Duplicate a paid invoice: a new draft with the same client and lines, no number.")}}
+      {{template "ac" (list "INV-09" "Mistakes on the form are shown next to the field, and what you typed is kept." "Save with an empty description and a rate of abc.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Finalizing, numbering and voiding</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "NUM-01" "Numbers are given when an invoice is finalized, in that order, with no gaps." "Create drafts A, B and C; delete B; finalize C then A: they get 001 then 002.")}}
+      {{template "ac" (list "NUM-02" "The year in the number comes from the issue date." "In January, finalize an invoice issued the previous December: it gets last year's number.")}}
+      {{template "ac" (list "NUM-03" "A finalized invoice can't be changed." "After finalizing, there is no Edit; the lines, client and dates are fixed.")}}
+      {{template "ac" (list "NUM-04" "A voided invoice keeps its number, shows as void, and its number is never reused." "Void an invoice with a reason, then finalize another: it gets the next number.")}}
+      {{template "ac" (list "NUM-05" "An invoice with payments can't be voided." "Record a payment, then look for the void option: it explains why it is unavailable.")}}
+      {{template "ac" (list "NUM-06" "The finalized PDF is named after the invoice number." "Download it: the file is called, for example, INV-2026-001.pdf.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Sending</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "SND-01" "The send panel is filled in from the client and your templates, and can be edited." "Finalize an invoice: To has the client's addresses; subject and message use the right number, total and due date.")}}
+      {{template "ac" (list "SND-02" "Open Gmail draft opens Gmail with recipients, CC, BCC, subject and message filled in." "Follow the three steps; check every field in Gmail before pressing Send.")}}
+      {{template "ac" (list "SND-03" "Marking sent before steps 1 and 2 asks you to confirm." "On a new invoice, click Mark as sent straight away.")}}
+      {{template "ac" (list "SND-04" "After sending, a read-only send record replaces the checklist." "It shows when each step happened, the recipients, the subject and how it was marked sent.")}}
+      {{template "ac" (list "SND-05" "Sending one real invoice takes under 2 minutes from opening the app." "Time yourself from opening tinvoice to pressing Send in Gmail, for a typical invoice.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Payments and status</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "PAY-01" "Partial payments move an invoice to partially paid, then paid." "On a $1,000.00 invoice, record $400.00 (partially paid, balance $600.00), then $600.00 (paid).")}}
+      {{template "ac" (list "PAY-02" "Deleting a payment puts the balance and status back." "Delete the $600.00 payment: partially paid, balance $600.00.")}}
+      {{template "ac" (list "PAY-03" "Overpaying warns first but can still be saved." "Record $650.00 against a $600.00 balance: the warning says $50.00 more; save anyway and the invoice shows $50.00 overpaid.")}}
+      {{template "ac" (list "PAY-04" "Overdue shows the day after the due date while a balance remains, and goes once paid." "Check an unpaid invoice whose due date was yesterday, then pay it in full.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Dashboard and lists</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "DSH-01" "The dashboard totals match your invoices." "Compare outstanding, overdue, paid in the last 30 days and paid this year with the invoice list.")}}
+      {{template "ac" (list "DSH-02" "Other currencies are listed separately, not converted." "Create and finalize an invoice in a second currency.")}}
+      {{template "ac" (list "DSH-03" "Recent activity lists finalized, sent and payment events, newest first." "Do each action and check the dashboard.")}}
+      {{template "ac" (list "DSH-04" "The invoice list filters by status, client and dates, searches, and sorts, as you change it." "Combine filters; reload the page: the filters are kept.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Export and backup</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "EXP-01" "invoices.csv and payments.csv open in Google Sheets or Excel with dates and amounts usable as numbers." "Import both and SUM the total and amount columns.")}}
+      {{template "ac" (list "EXP-02" "The date range filters the export, and drafts are left out." "Export one month; check only that month's finalized invoices appear.")}}
+      {{template "ac" (list "EXP-03" "The backup zip contains the database, your logo and every invoice PDF." "Download a backup and open the zip.")}}
+      {{template "ac" (list "EXP-04" "Restoring a backup brings everything back." "On a test install, restore the zip as the user guide describes; sign in and check invoices, PDFs and settings.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Phone and everyday use</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "USE-01" "Every page is usable on a phone without scrolling sideways." "On your phone, view the dashboard, an invoice, a draft, a client and each settings page.")}}
+      {{template "ac" (list "USE-02" "A draft can be written and saved on a phone." "Create an invoice with two lines on your phone.")}}
+      {{template "ac" (list "USE-03" "Pages and PDFs feel instant." "Pages open in well under a second and PDFs download in under a second.")}}
+      {{template "ac" (list "USE-04" "The invoice form can be filled in with the keyboard alone." "Tab through a new invoice, add and remove lines, and save without the mouse.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
+    <h2 class="pad">Running the app</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "OPS-01" "Upgrading to a new version keeps all data." "Change the image version as the README describes; everything is still there.")}}
+      {{template "ac" (list "OPS-02" "Restoring a server snapshot on a fresh install loses nothing." "Clone a snapshot, run a second copy of the app from it and compare.")}}
+      {{template "ac" (list "OPS-03" "The app needs no maintenance in normal use." "Over the trial, note anything you had to fix, restart or tidy by hand.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Overall acceptance</h2>
+    <p>Version 1.0 is accepted when, over a month of real use:</p>
+    <ul>
+      <li>every criterion above passes, or each failure has an agreed fix or is agreed as not needed;</li>
+      <li>every real invoice for the month is sent through tinvoice, with no other invoicing tool;</li>
+      <li>sending an invoice takes under 2 minutes;</li>
+      <li>a restore from backup or snapshot has been tried and lost no data.</li>
+    </ul>
+    <table class="signoff">
+      <tbody>
+        <tr><th>Accepted by</th><td></td></tr>
+        <tr><th>Date</th><td></td></tr>
+        <tr><th>Version tested</th><td>{{.Version}}</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Questions for your feedback</h2>
+    <ol>
+      <li>Which task took longer than you expected, and where did you hesitate?</li>
+      <li>Was anything in the app or on the PDF worded in a way that confused you or your client?</li>
+      <li>Does the PDF look professional enough to send to your clients as it is? What would you change?</li>
+      <li>Did the Gmail checklist fit how you send email, or would you rather work another way?</li>
+      <li>What is missing that would stop you using tinvoice for all your invoicing?</li>
+      <li>Of the features left out of version 1 (recurring invoices, reminders, online payments, quotes, expenses), which would you use first?</li>
+    </ol>
+  </section>
+</div>
+{{end}}
