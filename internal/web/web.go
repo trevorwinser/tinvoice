@@ -124,7 +124,6 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /invoices/{id}/pdf", s.authed(s.invoicePDF))
 	mux.Handle("GET /invoices/{id}/finalize", s.authed(s.finalizeConfirm))
 	mux.Handle("POST /invoices/{id}/finalize", s.authed(s.invoiceFinalize))
-	mux.Handle("POST /invoices/{id}/mark-sent", s.authed(s.invoiceMarkSent))
 	mux.Handle("POST /invoices/{id}/void", s.authed(s.invoiceVoid))
 	mux.Handle("POST /invoices/{id}/send/compose", s.authed(s.sendCompose))
 	mux.Handle("POST /invoices/{id}/send/confirm", s.authed(s.sendConfirm))

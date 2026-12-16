@@ -101,10 +101,10 @@ func TestSendChecklistEdges(t *testing.T) {
 	ctx := context.Background()
 	p, id := harborInvoice(t, e, b)
 
-	// Sent anyway, after the warning: method checklist, steps blank.
+	// Sent anyway, after the warning: recorded as manual, steps blank.
 	expect(t, b.post(p+"/send/confirm", url.Values{"force": {"1"}}), 303, p+"?done=sent#send")
 	inv, _ := e.db.GetInvoice(ctx, id)
-	if inv.SentMethod != "checklist" || inv.PDFDownloadedAt != nil {
+	if inv.SentMethod != "manual" || inv.PDFDownloadedAt != nil {
 		t.Errorf("forced = %+v", inv)
 	}
 
@@ -219,7 +219,8 @@ func TestSendPanelExtras(t *testing.T) {
 
 	// Step 3 is one button, no checkbox; the client-side checks have their slots.
 	r := b.get(p)
-	contains(t, r, "3. I&#39;ve sent it from Gmail", `data-for="to"`, `data-for="subject"`)
+	contains(t, r, "3. Mark as sent", `data-for="to"`, `data-for="subject"`)
+	notContains(t, r, "Delivered it some other way", "/mark-sent")
 	notContains(t, r, `type="checkbox" name="sent"`)
 	// The page loads app.js, which does the ticking and the on-page checks.
 	contains(t, r, `<script src="/static/app.js?v=`)
@@ -234,5 +235,18 @@ func TestSendPanelExtras(t *testing.T) {
 	lake := newClient(t, e, store.Client{Name: "Lakeside Clinic"})
 	b.post("/invoices", invoiceValues(lake.ID, "2026-03-01", "", "rate|Visits|2|visits|50|0", "rate|Calls|1|calls|50|0", "rate|Calls|1|Calls|50|0"))
 	r = b.get("/invoices/new")
-	contains(t, r, `list="unit-options"`, `<datalist id="unit-options"><option value="hrs"></option><option value="calls"></option><option value="visits"></option></datalist>`)
+	contains(t, r, `list="unit-options"`, `<datalist id="unit-options"><option value="hrs"></option><option value="visits"></option><option value="calls"></option></datalist>`)
+
+	// The list lives in Settings → Invoicing, where it can be edited.
+	contains(t, b.get("/settings/invoicing"), `<textarea id="units" name="units" rows="5" spellcheck="false">hrs
+visits
+calls</textarea>`)
+	v := invoicingValues(map[string]string{"units": "hrs\nDays\n\ndays\nsessions", "next_seq": "2"})
+	expect(t, b.post("/settings/invoicing", v), 303, "/settings/invoicing?done=saved")
+	if st, _ := e.db.GetSettings(ctx); !reflect.DeepEqual(st.Units, []string{"hrs", "Days", "sessions"}) {
+		t.Errorf("units = %q", st.Units)
+	}
+	r = b.post("/settings/invoicing", invoicingValues(map[string]string{"units": strings.Repeat("x", 21), "next_seq": "2"}))
+	expect(t, r, 422, "")
+	contains(t, r, "keep each unit to 20 characters")
 }

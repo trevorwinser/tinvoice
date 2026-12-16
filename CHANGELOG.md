@@ -14,13 +14,13 @@ All notable changes to tinvoice are recorded here. The format follows
 - Once sent, the invoice shows its send record: the time of each step, the recipients, the subject, and whether it went through the checklist or was marked sent by hand.
 - Finalizing takes you straight to the send panel.
 - Per-client invoice numbers: give each client a unique code (e.g. ACME) and use `{CLIENT}` in the number format, such as `{CLIENT}-{YYYY}-{SEQ:3}`. Each client then counts from 1, and its next number is set on the client's page. A code can't change once it's on an issued invoice.
-- The unit box on invoice lines suggests your default unit and the units you've used before.
+- Settings → Invoicing has a Units list, offered in the unit box on invoice lines. It starts with your default unit and the units you've already used; new units typed on a line are added when the draft is saved, and you can edit the list.
 - Settings → Email warns when "BCC myself" is on but no business email is set.
 
 ### Changed
 
-- Step 3 of the send checklist is a single "I've sent it from Gmail" button instead of a checkbox.
-- A draft has one action to finalize it. "Mark as sent" (for invoices delivered another way) is on finalized invoices only, at the foot of the send panel.
+- Step 3 of the send checklist is a single "Mark as sent" button instead of a checkbox. It's the only Mark as sent button; for an invoice delivered another way it asks to confirm that the earlier steps were skipped.
+- A draft has one action to finalize it; it can't be marked sent until it's finalized.
 - The line price column is labelled "Rate".
 - Problems with the recipients or subject are shown on the invoice page before Gmail opens, instead of in the new tab.
 

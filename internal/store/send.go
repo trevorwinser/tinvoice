@@ -105,8 +105,11 @@ func (db *DB) ConfirmSent(ctx context.Context, id int64, force bool, now time.Ti
 		}
 		return nil
 	}
-	return db.sendStep(ctx, id, check, "UPDATE invoices SET sent_at = ?, sent_method = 'checklist', updated_at = ? WHERE id = ?",
-		ts(now), ts(now))
+	// Both steps done: sent through the checklist. Steps skipped (with
+	// force): sent some other way (PRD E3), recorded as 'manual'.
+	return db.sendStep(ctx, id, check, `UPDATE invoices SET sent_at = ?, updated_at = ?,
+  sent_method = CASE WHEN pdf_downloaded_at IS NOT NULL AND compose_opened_at IS NOT NULL THEN 'checklist' ELSE 'manual' END
+WHERE id = ?`, ts(now), ts(now))
 }
 
 // MarkSent records that a finalized invoice was sent some other way (PRD E3).

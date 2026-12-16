@@ -274,6 +274,7 @@ func invoicingForm(st store.Settings, next int64) map[string]string {
 		"default_tax":        money.PercentInput(st.DefaultTaxBP),
 		"default_line_kind":  st.DefaultLineKind,
 		"default_unit":       st.DefaultUnit,
+		"units":              strings.Join(st.Units, "\n"),
 		"default_notes":      st.DefaultNotes,
 		"default_footer":     st.DefaultFooter,
 	}
@@ -357,6 +358,22 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 		e["default_line_kind"] = "Choose fixed price or quantity × rate."
 	}
 	st.DefaultUnit = e.text(r, "default_unit", "Unit", 20)
+	unitsRaw := e.text(r, "units", "Units", 5000)
+	var units []string
+	for _, u := range strings.Split(unitsRaw, "\n") {
+		if u = strings.TrimSpace(u); u == "" {
+			continue
+		}
+		if len([]rune(u)) > 20 {
+			e["units"] = fmt.Sprintf("%q is too long; keep each unit to 20 characters.", u)
+		}
+		units = append(units, u)
+	}
+	if len(units) > store.MaxUnits {
+		e["units"] = fmt.Sprintf("Keep the list to %d units.", store.MaxUnits)
+	}
+	st.Units = store.MergeUnits(nil, units)
+	form["units"] = unitsRaw
 	st.DefaultNotes = e.text(r, "default_notes", "Notes", 2000)
 	st.DefaultFooter = e.text(r, "default_footer", "Footer", 500)
 	form["default_unit"], form["default_notes"], form["default_footer"] = st.DefaultUnit, st.DefaultNotes, st.DefaultFooter

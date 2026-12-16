@@ -223,20 +223,6 @@ func (s *server) invoiceFinalize(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// invoiceMarkSent records delivery outside the Gmail checklist (PRD E3).
-// Only finalized invoices; a draft is finalized on its own first.
-func (s *server) invoiceMarkSent(w http.ResponseWriter, r *http.Request) {
-	inv, ok := s.loadInvoice(w, r)
-	if !ok {
-		return
-	}
-	err := s.Store.MarkSent(r.Context(), inv.ID, "manual", s.Now())
-	if s.sendStepFailed(w, r, err) {
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=sent#send", inv.ID), http.StatusSeeOther)
-}
-
 // ---------- void ----------
 
 func (s *server) invoiceVoid(w http.ResponseWriter, r *http.Request) {

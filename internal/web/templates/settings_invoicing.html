@@ -66,10 +66,16 @@
             {{template "field-error" .Errors.default_line_kind}}
           </fieldset>
           <div class="field{{if .Errors.default_unit}} has-error{{end}}">
-            <label for="default_unit">Unit</label>
+            <label for="default_unit">Default unit</label>
             <input type="text" id="default_unit" name="default_unit" value="{{.Form.default_unit}}">
             <span class="hint">For quantity × rate lines, e.g. hrs, days, items.</span>
             {{template "field-error" .Errors.default_unit}}
+          </div>
+          <div class="field{{if .Errors.units}} has-error{{end}}">
+            <label for="units">Units</label>
+            <textarea id="units" name="units" rows="5" spellcheck="false">{{.Form.units}}</textarea>
+            <span class="hint">One per line. These are offered in the unit box on invoice lines. A new unit you type on a line is added here when you save the draft; remove any you don&#39;t want.</span>
+            {{template "field-error" .Errors.units}}
           </div>
           <div class="field{{if .Errors.default_notes}} has-error{{end}}">
             <label for="default_notes">Notes</label>

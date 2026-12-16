@@ -47,10 +47,9 @@ func TestInvoiceLifecycle(t *testing.T) {
 	}
 	r = b.get(p + "?done=finalized")
 	contains(t, r, "INV-2026-001", "status-finalized", "Finalized.", "Void this invoice", `href="`+p+`/pdf"`)
-	// "Mark as sent" is only at the foot of the send panel, after the checklist.
-	if i, j := strings.Index(r.body, `id="confirm-form"`), strings.Index(r.body, `action="`+p+`/mark-sent"`); i < 0 || j < i ||
-		strings.Count(r.body, "/mark-sent") != 1 {
-		t.Error("Mark as sent should appear once, below the checklist")
+	// "Mark as sent" is step 3 of the checklist, and appears nowhere else.
+	if strings.Count(r.body, "Mark as sent") != 1 || strings.Contains(r.body, "/mark-sent") {
+		t.Error("Mark as sent should appear once, as checklist step 3")
 	}
 	notContains(t, r, "Delete this draft", "Finalize…", p+"/edit")
 
@@ -69,10 +68,10 @@ func TestInvoiceLifecycle(t *testing.T) {
 	expect(t, b.post(p, invoiceValues(lake.ID, "2026-03-10", "", "fixed|Changed|||1|0")), 409, "")
 	expect(t, b.get(p+"/finalize"), 303, p)
 
-	// PRD E3: mark sent by hand, once.
-	expect(t, b.post(p+"/mark-sent", url.Values{}), 303, p+"?done=sent#send")
+	// Marked sent without the other steps (after the warning), once.
+	expect(t, b.post(p+"/send/confirm", url.Values{"force": {"1"}}), 303, p+"?done=sent#send")
 	contains(t, b.get(p), "status-sent", "marked by hand")
-	expect(t, b.post(p+"/mark-sent", url.Values{}), 409, "")
+	expect(t, b.post(p+"/send/confirm", url.Values{"force": {"1"}}), 409, "")
 
 	// PRD P3: void needs a reason, keeps the number, happens once.
 	r = b.post(p+"/void", url.Values{"reason": {"  "}})
@@ -88,12 +87,12 @@ func TestInvoiceLifecycle(t *testing.T) {
 	r = b.post("/invoices", invoiceValues(lake.ID, "2026-04-01", "", "fixed|Fee|||100|0"))
 	id2 := idFrom(t, r.location, "/invoices/", "?done=saved")
 	p2 := fmt.Sprintf("/invoices/%d", id2)
-	expect(t, b.post(p2+"/mark-sent", url.Values{}), 409, "")
+	expect(t, b.post(p2+"/send/confirm", url.Values{"force": {"1"}}), 409, "")
 	expect(t, b.post(p2+"/finalize", url.Values{}), 303, p2+"?done=finalized#send")
-	expect(t, b.post(p2+"/mark-sent", url.Values{}), 303, p2+"?done=sent#send")
+	expect(t, b.post(p2+"/send/confirm", url.Values{"force": {"1"}}), 303, p2+"?done=sent#send")
 	inv, _ := e.db.GetInvoice(ctx, id2)
 	if inv.Number != "INV-2026-002" || inv.SentAt == nil || inv.SentMethod != "manual" {
-		t.Errorf("mark-sent = %+v", inv)
+		t.Errorf("sent = %+v", inv)
 	}
 	expect(t, b.post(p2+"/void", url.Values{"reason": {"x"}}), 303, p2+"?done=voided")
 
@@ -159,7 +158,7 @@ func TestLifecycleNeedsSignIn(t *testing.T) {
 			t.Errorf("GET %s: %d %s", p, r.status, r.location)
 		}
 	}
-	for _, p := range []string{"/invoices/1/finalize", "/invoices/1/mark-sent", "/invoices/1/void"} {
+	for _, p := range []string{"/invoices/1/finalize", "/invoices/1/send/confirm", "/invoices/1/void"} {
 		if r := anon.post(p, url.Values{}); r.status != 303 || r.location != "/login" {
 			t.Errorf("POST %s: %d %s", p, r.status, r.location)
 		}

@@ -371,32 +371,50 @@ WHERE invoice_id IN (?`+strings.Repeat(",?", len(ids)-1)+`) ORDER BY invoice_id,
 	return out, rows.Err()
 }
 
-// Units suggests line units: the default first, then the units already
-// used on lines, most used first (case-insensitively the same unit once).
-func (db *DB) Units(ctx context.Context, defaultUnit string) ([]string, error) {
-	rows, err := db.R.QueryContext(ctx, `SELECT unit FROM invoice_lines WHERE unit <> ''
-GROUP BY lower(unit) ORDER BY count(*) DESC, lower(unit) LIMIT 50`)
+// AddUnits appends units not yet in the settings list (compared
+// case-insensitively), so a unit typed on a line is offered from then on.
+func (db *DB) AddUnits(ctx context.Context, units []string) error {
+	tx, err := db.W.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
-	var out []string
+	defer tx.Rollback()
+	st, err := getSettings(ctx, tx)
+	if err != nil {
+		return err
+	}
+	merged := MergeUnits(st.Units, units)
+	if len(merged) == len(st.Units) {
+		return nil
+	}
+	b, err := json.Marshal(merged)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE settings SET units = ? WHERE id = 1", string(b)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// MaxUnits bounds the units list.
+const MaxUnits = 100
+
+// MergeUnits appends the units of more that list doesn't have yet
+// (case-insensitively, trimmed, blanks skipped), up to MaxUnits.
+func MergeUnits(list, more []string) []string {
+	out := []string{}
 	seen := map[string]bool{}
-	add := func(u string) {
-		if k := strings.ToLower(strings.TrimSpace(u)); k != "" && !seen[k] {
-			seen[k] = true
-			out = append(out, strings.TrimSpace(u))
+	for _, u := range append(append([]string{}, list...), more...) {
+		u = strings.TrimSpace(u)
+		k := strings.ToLower(u)
+		if u == "" || seen[k] || len(out) >= MaxUnits {
+			continue
 		}
+		seen[k] = true
+		out = append(out, u)
 	}
-	add(defaultUnit)
-	for rows.Next() {
-		var u string
-		if err := rows.Scan(&u); err != nil {
-			return nil, err
-		}
-		add(u)
-	}
-	return out, rows.Err()
+	return out
 }
 
 // ---------- listing ----------

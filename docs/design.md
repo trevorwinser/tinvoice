@@ -278,7 +278,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 
 ## 6. Gmail send flow (PRD E1/E2/E5)
 
-The invoice page shows a **Send** panel once the invoice is finalized; finalizing lands on it. A draft has a single **Finalize…** action and no send options. Below the checklist, a **Mark as sent** button (PRD E3) covers delivery some other way; it's the only place that button appears.
+The invoice page shows a **Send** panel once the invoice is finalized; finalizing lands on it. A draft has a single **Finalize…** action and no send options. Step 3's **Mark as sent** button is the only way to mark an invoice sent; delivering it some other way (PRD E3) uses the same button, after the "steps missing" warning.
 
 ```
 ┌ Send via Gmail ─────────────────────────────────────────┐
@@ -308,7 +308,7 @@ https://mail.google.com/mail/?view=cm&fs=1&tf=1
 
 Every value is query-escaped with `url.Values` (spaces become `+`). The M0 spike confirmed in Gmail that this works: multiple To addresses, Cc and Bcc are all filled in, and the subject and body keep `&`, `#`, `+`, `%`, line breaks and non-ASCII characters (`ë`, `€`, `—`, curly quotes) exactly. Using a form post means this step works and gets recorded without JavaScript; `target="_blank"` keeps tinvoice open in the original tab. If the finished URL is longer than about 8,000 characters, the page shows an error asking you to shorten the body (in practice an invoice email is around 500 characters).
 
-**Step 3: Sent.** A single button, "I've sent it from Gmail", submits `POST /invoices/{id}/send/confirm`; there's no checkbox, since this isn't something to toggle. If `pdf_downloaded_at` or `compose_opened_at` is empty, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are set, the invoice is marked sent with `sent_method='checklist'`.
+**Step 3: Sent.** A single **Mark as sent** button submits `POST /invoices/{id}/send/confirm`; there's no checkbox, since this isn't something to toggle. If `pdf_downloaded_at` or `compose_opened_at` is empty, the page shows a confirmation ("You haven't downloaded the PDF / opened Gmail yet. Mark as sent anyway?") and re-submits with `force=1`. If both are set, the invoice is marked sent with `sent_method='checklist'`; sent with steps skipped, it's `'manual'` (delivered some other way, PRD E3) and the send record says "marked by hand".
 
 **Checklist state** is just whether those three columns are set. Steps 1 and 2 can be repeated before step 3, and each repeat overwrites the time (and the recipients and subject). Once the invoice is sent, the send panel becomes a read-only **send record**: the step times, the recipients, the subject and the method. The PDF can still be downloaded (PRD E4) without changing the record. Re-sending isn't supported in v1; follow-ups are replies in the Gmail thread.
 
@@ -357,7 +357,7 @@ The compose window opens in the browser's default Google account. Choosing a dif
 | `GET /invoices/{id}` | Detail: lines, totals, payments, send panel (or the send record once sent). |
 | `GET /invoices/{id}/edit`, `POST /invoices/{id}` | Edit draft only. |
 | `POST /invoices/{id}/delete` | Delete draft only. |
-| `POST /invoices/{id}/finalize`, `/void`, `/duplicate`, `/mark-sent` | Lifecycle actions (§5.2). |
+| `POST /invoices/{id}/finalize`, `/void`, `/duplicate` | Lifecycle actions (§5.2). |
 | `GET /invoices/{id}/finalize` | Confirmation page for finalizing a draft, showing the number it will get. |
 | `GET /invoices/{id}/pdf[?for=send]` | PDF (draft preview or frozen file). |
 | `POST /invoices/{id}/send/compose`, `/send/confirm` | Gmail checklist (§6). |
@@ -390,7 +390,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 - Rows with no description, quantity or price are ignored. A fixed line's quantity and unit are discarded on save. Drafts may have no lines; finalizing will require at least one (M7).
 - A rate line needs a quantity above 0 and a rate of 0 or more. A credit is a fixed line with a negative amount, so each discount or refund reads as one clear line.
 - Pressing Enter in a field saves the draft.
-- The unit box suggests units (an HTML `datalist`): the default unit first, then units already used on lines, most used first. Any other text can be typed, and it's suggested from then on.
+- The unit box suggests units (an HTML `datalist`): the default unit, then the list in Settings → Invoicing → Units (`settings.units`, a JSON array, at most 100, compared case-insensitively). Migration 0003 seeds the list with the default unit and the units already on lines, most used first. Any other text can be typed; saving the draft adds it to the list, and units are removed by editing the list.
 - Leaving the form with unsaved changes (a link, the back button, reload or closing the tab) asks the browser to confirm, via `beforeunload`. Browsers show their own wording. A form re-shown after a failed save or "Add 5 more rows" counts as unsaved from the start (`data-unsaved`). Without JavaScript there is no warning.
 - Duplicating copies client, lines, discount, notes and terms into a draft dated today, with the due date from the client's current terms; a fixed-amount discount is dropped if the currency has changed.
 - Live totals (`calc.js`) port `money` and `invoice.Calculate` to BigInt; `internal/invoice/testdata/calc_fixtures.json` is run by both the Go tests and `node --test` in CI.

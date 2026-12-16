@@ -176,14 +176,10 @@
     <ol class="checklist" start="3">
       <li class="step">
         <span class="tick" aria-hidden="true"></span>
-        <button type="submit" id="confirm-sent">3. I&#39;ve sent it from Gmail</button>
+        <button type="submit" id="confirm-sent">3. Mark as sent</button>
         <span class="hint">Click this only after you&#39;ve pressed Send in Gmail. It marks the invoice sent and can&#39;t be undone.</span>
       </li>
     </ol>
-  </form>
-  <form method="post" action="/invoices/{{$inv.ID}}/mark-sent" class="manual-sent">
-    <span class="hint">Delivered it some other way than Gmail?</span>
-    <button type="submit" class="secondary">Mark as sent</button>
   </form>
 </section>
 {{end}}

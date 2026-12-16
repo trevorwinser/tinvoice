@@ -118,7 +118,7 @@ func TestServeHealthcheckShutdown(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("server did not shut down")
 	}
-	for _, want := range []string{`"msg":"starting tinvoice"`, `"name":"0002_client_codes.sql"`, `"msg":"stopped"`} {
+	for _, want := range []string{`"msg":"starting tinvoice"`, `"name":"0003_units.sql"`, `"msg":"stopped"`} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("logs missing %s:\n%s", want, logs.String())
 		}

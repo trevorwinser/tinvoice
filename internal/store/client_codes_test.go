@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"reflect"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func TestPerClientNumbering(t *testing.T) {
@@ -110,5 +112,50 @@ func TestMigration2KeepsSequences(t *testing.T) {
 		if n, err := db.NextSeq(ctx, 0, scope); err != nil || n != want {
 			t.Errorf("scope %d: %d %v, want %d", scope, n, err, want)
 		}
+	}
+}
+
+func TestMigration3SeedsUnits(t *testing.T) {
+	db, _ := openTemp(t)
+	ctx := context.Background()
+	old := fstest.MapFS{}
+	for _, n := range []string{"0001_init.sql", "0002_client_codes.sql"} {
+		b, _ := fs.ReadFile(Migrations, n)
+		old[n] = &fstest.MapFile{Data: b}
+	}
+	if _, err := Migrate(ctx, db.W, old, MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := db.CreateClient(ctx, Client{Name: "Lake"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.W.ExecContext(ctx, `INSERT INTO invoices (client_id, currency, issue_date, due_date, created_at, updated_at)
+VALUES (?, 'USD', '2026-01-01', '2026-01-31', '', '')`, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, u := range []string{"Days", "days", "days", "visits", "HRS", ""} {
+		if _, err := db.W.ExecContext(ctx, `INSERT INTO invoice_lines (invoice_id, position, kind, description, unit, unit_price_minor, quantity_milli, tax_bp, amount_minor)
+VALUES (1, ?, 'rate', 'x', ?, 100, 1000, 0, 100)`, i, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Migrate(ctx, db.W, Migrations, MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := db.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"hrs", "Days", "visits"}; !reflect.DeepEqual(st.Units, want) {
+		t.Errorf("units = %q, want %q", st.Units, want)
+	}
+	if err := db.AddUnits(ctx, []string{"VISITS", " sessions ", ""}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = db.GetSettings(ctx)
+	if want := []string{"hrs", "Days", "visits", "sessions"}; !reflect.DeepEqual(st.Units, want) {
+		t.Errorf("after add = %q, want %q", st.Units, want)
 	}
 }

@@ -131,10 +131,7 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 	d := invoiceFormData{ID: id, Clients: opts, Rows: rows, TemplateRow: blankRows(1, st)[0], Currency: cur, Totals: totals,
 		Unsaved:     r.Method == http.MethodPost,
 		DefaultKind: st.DefaultLineKind, DefaultUnit: st.DefaultUnit, DefaultTax: money.PercentInput(st.DefaultTaxBP)}
-	if d.Units, err = s.Store.Units(r.Context(), st.DefaultUnit); err != nil {
-		s.serverError(w, r, err)
-		return
-	}
+	d.Units = store.MergeUnits([]string{st.DefaultUnit}, st.Units)
 	v := view{Nav: "invoices", Form: f.values(), Errors: errs, Data: d}
 	if len(errs) == 0 {
 		v.Flash = flash(r)
@@ -367,6 +364,14 @@ func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id, currentCl
 	case err != nil:
 		s.serverError(w, r, err)
 		return
+	}
+	// New units typed on lines join the list in Settings → Invoicing.
+	var units []string
+	for _, l := range d.Lines {
+		units = append(units, l.Unit)
+	}
+	if err := s.Store.AddUnits(r.Context(), units); err != nil {
+		s.Logger.Warn("saving units list", "err", err)
 	}
 	http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=saved", id), http.StatusSeeOther)
 }

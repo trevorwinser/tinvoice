@@ -384,5 +384,3 @@ button.danger:hover { background: #8f1c13; }
 .checklist .step-time { color: var(--muted); font-size: 0.85rem; }
 .checklist label.check { margin: 0; }
 [hidden] { display: none !important; }
-.manual-sent { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem 0.75rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
-.manual-sent .hint { margin: 0; }
