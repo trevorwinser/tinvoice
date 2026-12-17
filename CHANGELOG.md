@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
 ### Added
 
 - Help in the menu: a user guide covering every feature, and a printable acceptance checklist (criteria with how to check each, a sign-off and feedback questions) for trying tinvoice out.
