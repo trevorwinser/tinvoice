@@ -2,11 +2,24 @@
 
 A small, self-hosted invoicing app for one freelancer. Single Go binary + SQLite, packaged as a container for TrueNAS SCALE.
 
-> **Status:** under development. See [`docs/plan.md`](docs/plan.md) for progress.
+![Dashboard](docs/screenshots/dashboard.png)
+
+## What it does
+
+- **Clients** with their billing emails, currency and payment terms.
+- **Invoices** with hourly (qty × rate) and fixed lines, per-line tax, a percent or fixed discount, and live totals. Drafts are editable until you **finalize**, which gives the invoice its number (e.g. `INV-2026-001`, optionally per client) and freezes it.
+- **PDFs** on US Letter with your logo, business details and payment instructions.
+- **Sending through your own Gmail:** a three-step checklist downloads the PDF, opens a Gmail draft with the recipients, subject and message filled in from your templates, and records when it was sent. tinvoice never holds your Google credentials.
+- **Payments**, including partial payments and overpayment warnings. Status (sent, partially paid, paid, overdue, void) is always worked out from the data.
+- **Dashboard** of what's outstanding, overdue and paid; filterable invoice list.
+- **CSV export** for your accountant and a **backup zip** of everything.
+- Works on a phone. One user, one container, one SQLite file; no external services.
+
+| Invoice | Editing a draft | On a phone |
+|---|---|---|
+| ![Invoice](docs/screenshots/invoice.png) | ![Draft](docs/screenshots/draft.png) | ![Phone](docs/screenshots/phone.png) |
 
 ## Install on TrueNAS SCALE (first time)
-
-> **Note:** container images are published from release `v0.1.0` (milestone M2). Until then, these steps describe the intended install.
 
 tinvoice runs as a **Custom App** on TrueNAS SCALE 24.10 (Electric Eel) or later, which run apps with Docker. Everything it stores (database, logo, invoice PDFs) lives in one dataset, so snapshots of that dataset are your backups.
 
@@ -40,7 +53,7 @@ For a copy kept somewhere else, **Settings → Export & backup → Download back
    ```yaml
    services:
      tinvoice:
-       image: ghcr.io/trevorwinser/tinvoice:0.1.0   # ← pin an exact release
+       image: ghcr.io/trevorwinser/tinvoice:1.0.0   # ← pin an exact release
        restart: unless-stopped
        ports:
          - "30080:8080"                              # ← host port of your choice
@@ -57,7 +70,7 @@ For a copy kept somewhere else, **Settings → Export & backup → Download back
 
 | Setting | Why it matters |
 |---|---|
-| `image` tag | Pin an exact version such as `0.1.0` so upgrades only happen when you change it. `latest` always means the newest **stable release** (never unreleased code), if you'd rather follow it. |
+| `image` tag | Pin an exact version such as `1.0.0` so upgrades only happen when you change it. `latest` always means the newest **stable release** (never unreleased code), if you'd rather follow it. |
 | `TZ` | Decides what "today" is, which affects due dates and when an invoice shows as overdue. Use a [tz database name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). |
 | Port | TrueNAS's own web UI uses 80/443, so pick a free high port. `30080` is just a suggestion. |
 | `TINVOICE_SECURE_COOKIE` | Leave `"false"` for plain HTTP on your LAN. Set `"true"` once you access tinvoice over HTTPS (see step 5), or logins won't work over HTTP. |
@@ -88,7 +101,7 @@ tinvoice isn't meant to be exposed directly to the internet. To reach it away fr
 
 1. Read the new version's notes in [`CHANGELOG.md`](CHANGELOG.md) or on the GitHub Releases page.
 2. Take a manual snapshot of the `tinvoice` dataset (**Datasets → tinvoice → Data Protection → Create Snapshot**).
-3. **Apps → tinvoice → Edit**: change the image tag (e.g. `0.1.0` → `0.2.0`) and **Save**. TrueNAS pulls the new image and recreates the container. Database migrations run automatically on startup, and tinvoice saves its own copy of the database to `backups/` before migrating.
+3. **Apps → tinvoice → Edit**: change the image tag (e.g. `1.0.0` → `1.0.1`) and **Save**. TrueNAS pulls the new image and recreates the container. Database migrations run automatically on startup, and tinvoice saves its own copy of the database to `backups/` before migrating.
 
 Check the version in the footer of any page (or **Settings → About**) afterwards.
 
@@ -105,16 +118,40 @@ Check the version in the footer of any page (or **Settings → About**) afterwar
 | Image pull fails with "denied" or "unauthorized" | The GHCR package is private. Make it public, or add a GHCR read-only token under **Apps → Configuration → Manage Container Image Registries**. |
 | Can't stay logged in | `TINVOICE_SECURE_COOKIE` is `"true"` but you're using plain `http://`. |
 | Invoices show overdue a day early or late | `TZ` isn't set to your time zone. |
-| Still on the old version after a release | The image tag is `latest`, which Docker doesn't re-download by itself. Set the version tag (e.g. `0.3.0`) instead; see Upgrading. |
+| Still on the old version after a release | The image tag is `latest`, which Docker doesn't re-download by itself. Set the version tag (e.g. `1.0.0`) instead; see Upgrading. |
 
 Logs are under **Apps → tinvoice → Logs**.
 
+## Configuration
+
+All settings are environment variables; everything else is set in the app under **Settings**.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TZ` | `UTC` | Time zone that decides "today" (due dates, overdue). A tz database name such as `America/Toronto`. |
+| `TINVOICE_SECURE_COOKIE` | `false` | Mark the sign-in cookie HTTPS-only. Set `true` when served over HTTPS. |
+| `TINVOICE_SESSION_TTL` | `720h` | How long you stay signed in without using the app (sliding). A Go duration, at least `1m`. |
+| `TINVOICE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stdout. |
+| `TINVOICE_ADDR` | `:8080` | Listen address inside the container. Change the published port instead. |
+| `TINVOICE_DATA_DIR` | `/data` | Where the database, `uploads/`, `pdfs/` and `backups/` live. Mount your dataset here. |
+
+The container runs as UID/GID 568, has a built-in health check (`/tinvoice healthcheck`), and needs no other volumes.
+
+## Security
+
+- One account, argon2id-hashed password, sessions stored as hashes; sign-in is throttled after repeated failures.
+- Strict Content-Security-Policy, cross-origin form posts refused, pages never cached.
+- Uploads are checked by content (PNG/JPEG logo only, 1 MB).
+- Meant for your LAN or a private network such as Tailscale; don't expose it directly to the internet.
+
 ## Docs
 
+- In the app: **Help** (user guide) and **Help → Acceptance criteria** (a printable test checklist)
 - [Product requirements](docs/prd.md)
 - [Design](docs/design.md)
 - [Implementation plan](docs/plan.md)
 - [Restoring from a backup or snapshot](RESTORE.md)
+- [Releasing](RELEASING.md) and [changelog](CHANGELOG.md)
 
 ## Development
 

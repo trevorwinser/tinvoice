@@ -227,7 +227,7 @@
     <div class="grid-4">
       <div class="field{{if .Errors.paid_on}} has-error{{end}}">
         <label for="paid_on">Date paid</label>
-        <input type="date" id="paid_on" name="paid_on" value="{{.Form.paid_on}}" required>
+        <input type="text" id="paid_on" name="paid_on" value="{{.Form.paid_on}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10" autocomplete="off" required>
         {{template "field-error" .Errors.paid_on}}
       </div>
       <div class="field{{if .Errors.amount}} has-error{{end}}">

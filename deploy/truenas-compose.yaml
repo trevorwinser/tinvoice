@@ -5,7 +5,7 @@
 # CHANGELOG.md, snapshot the dataset, then change the tag here.
 services:
   tinvoice:
-    image: ghcr.io/trevorwinser/tinvoice:0.1.0   # ← exact release
+    image: ghcr.io/trevorwinser/tinvoice:1.0.0   # ← exact release
     restart: unless-stopped
     ports:
       - "30080:8080"                              # ← host port

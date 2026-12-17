@@ -107,6 +107,8 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /export/invoices.csv", s.authed(s.exportInvoices))
 	mux.Handle("GET /export/payments.csv", s.authed(s.exportPayments))
 	mux.Handle("GET /settings/account", s.authed(s.accountPage))
+	mux.Handle("GET /help", s.authed(s.helpPage("help")))
+	mux.Handle("GET /help/acceptance", s.authed(s.helpPage("acceptance")))
 	mux.Handle("POST /settings/account/password", s.authed(s.changePassword))
 
 	mux.Handle("GET /clients", s.authed(s.clientsList))
@@ -189,6 +191,7 @@ func (s *server) parsePages() map[string]*template.Template {
 		"pct":         money.FormatPercent,
 		"add":         func(a, b int) int { return a + b },
 		"join":        strings.Join,
+		"list":        func(v ...string) []string { return v },
 		"exampleCode": func() string { return exampleCode },
 		// datetime shows a moment as local YYYY-MM-DD HH:MM (PRD §11.2).
 		"datetime": func(t time.Time) string { return t.In(s.Location).Format("2006-01-02 15:04") },
@@ -320,4 +323,12 @@ func (s *server) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, "home", view{Nav: "dashboard", Flash: flash(r), Data: d})
+}
+
+// helpPage serves one of the static help pages: the user guide or the
+// customer acceptance criteria.
+func (s *server) helpPage(page string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.render(w, r, http.StatusOK, page, view{Nav: "help"})
+	}
 }
