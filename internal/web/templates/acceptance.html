@@ -38,6 +38,8 @@
       {{template "ac" (list "SET-03" "An invalid number format is refused with a clear message." "Enter a format without {SEQ}, or with an unknown part like {DAY}.")}}
       {{template "ac" (list "SET-04" "New invoices start with your default currency, terms, tax rate and notes." "Change the defaults, then start a new invoice for a client with no overrides.")}}
       {{template "ac" (list "SET-05" "The email preview matches what Gmail receives." "Edit the templates in Settings → Email, check the preview, then send an invoice (SND-02).")}}
+      {{template "ac" (list "SET-06" "Leaving a settings page with unsaved changes asks: Save, Undo changes or Keep editing." "Change your business name, then click Account in the settings menu. Try each choice; Save takes you on to Account and the name is saved.")}}
+      {{template "ac" (list "SET-07" "A new install numbers invoices per client, like ACME-2026-1." "On a fresh install, Settings → Invoicing shows {CLIENT}-{YYYY}-{SEQ}, and a new client needs a code.")}}
     </tbody></table></div>
   </section>
 
@@ -68,12 +70,13 @@
   <section class="card flush">
     <h2 class="pad">Finalizing, numbering and voiding</h2>
     <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
-      {{template "ac" (list "NUM-01" "Numbers are given when an invoice is finalized, in that order, with no gaps." "Create drafts A, B and C; delete B; finalize C then A: they get 001 then 002.")}}
+      {{template "ac" (list "NUM-01" "Numbers are given when an invoice is finalized, in that order, with no gaps." "For one client, create drafts A, B and C; delete B; finalize C then A: they get, for example, ACME-2026-1 then ACME-2026-2.")}}
       {{template "ac" (list "NUM-02" "The year in the number comes from the issue date." "In January, finalize an invoice issued the previous December: it gets last year's number.")}}
+      {{template "ac" (list "NUM-07" "Finalize is at the bottom of a draft, just above Delete this draft." "Open a draft and scroll to the end.")}}
       {{template "ac" (list "NUM-03" "A finalized invoice can't be changed." "After finalizing, there is no Edit; the lines, client and dates are fixed.")}}
       {{template "ac" (list "NUM-04" "A voided invoice keeps its number, shows as void, and its number is never reused." "Void an invoice with a reason, then finalize another: it gets the next number.")}}
       {{template "ac" (list "NUM-05" "An invoice with payments can't be voided." "Record a payment, then look for the void option: it explains why it is unavailable.")}}
-      {{template "ac" (list "NUM-06" "The finalized PDF is named after the invoice number." "Download it: the file is called, for example, INV-2026-001.pdf.")}}
+      {{template "ac" (list "NUM-06" "The finalized PDF is named after the invoice number." "Download it: the file is called, for example, ACME-2026-1.pdf.")}}
     </tbody></table></div>
   </section>
 

@@ -19,7 +19,7 @@
       <h2>Change password</h2>
       <p class="muted">Changing your password signs out every other browser that's signed in.</p>
       {{with .Errors.form}}<div class="alert error">{{.}}</div>{{end}}
-      <form method="post" action="/settings/account/password" class="form-narrow" novalidate>
+      <form method="post" action="/settings/account/password" class="form-narrow" novalidate data-guard="your new password">
         <div class="field{{if .Errors.current}} has-error{{end}}">
           <label for="current">Current password</label>
           <input type="password" id="current" name="current" autocomplete="current-password" required>
@@ -47,3 +47,4 @@
   </div>
 </div>
 {{end}}
+{{define "scripts"}}<script src="{{asset "app.js"}}" defer></script>{{end}}

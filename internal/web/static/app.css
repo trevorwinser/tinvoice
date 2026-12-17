@@ -338,6 +338,7 @@ h1 .badge { font-size: 0.8rem; margin-left: 0.35rem; }
 .section-header h2 { margin: 0; }
 .outstanding { margin: 0 0 0.75rem; }
 
+.finalize-bar { margin-top: 1.5rem; }
 details.danger-zone { margin-top: 1rem; }
 details.danger-zone summary { cursor: pointer; color: var(--danger); }
 details.danger-zone form { margin-top: 0.75rem; }
@@ -478,3 +479,17 @@ a.stat:hover { border-color: var(--accent); }
   .ac-table tr { break-inside: avoid; }
   .table-scroll { overflow: visible; }
 }
+
+/* Unsaved settings prompt (app.js) */
+dialog.unsaved-dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.25rem 1.5rem;
+  max-width: 26rem;
+  width: calc(100% - 2rem);
+  color: var(--text);
+  background: var(--surface);
+}
+dialog.unsaved-dialog::backdrop { background: rgba(16, 24, 40, 0.35); }
+dialog.unsaved-dialog h2 { margin-top: 0; }

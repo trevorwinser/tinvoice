@@ -11,7 +11,7 @@
     <section class="card">
       <h2>Email template</h2>
       <p class="muted">Used to pre-fill the Gmail draft when you send an invoice. You can still edit each email before sending.</p>
-      <form method="post" action="/settings/email" novalidate>
+      <form method="post" action="/settings/email" novalidate data-guard="your email templates"{{if .Errors}} data-unsaved{{end}}>
         <div class="field{{if .Errors.subject}} has-error{{end}}">
           <label for="subject">Subject</label>
           <input type="text" id="subject" name="subject" value="{{.Form.subject}}" spellcheck="false">
@@ -50,3 +50,4 @@
   </div>
 </div>
 {{end}}
+{{define "scripts"}}<script src="{{asset "app.js"}}" defer></script>{{end}}

@@ -159,3 +159,42 @@ VALUES (1, ?, 'rate', 'x', ?, 100, 1000, 0, 100)`, i, u); err != nil {
 		t.Errorf("after add = %q, want %q", st.Units, want)
 	}
 }
+
+func TestMigration4DefaultNumberFormat(t *testing.T) {
+	old := fstest.MapFS{}
+	for _, n := range []string{"0001_init.sql", "0002_client_codes.sql", "0003_units.sql"} {
+		b, _ := fs.ReadFile(Migrations, n)
+		old[n] = &fstest.MapFile{Data: b}
+	}
+	for _, tc := range []struct {
+		name  string
+		setUp bool
+		want  string
+	}{
+		{"fresh install", false, "{CLIENT}-{YYYY}-{SEQ}"},
+		{"install in use", true, "INV-{YYYY}-{SEQ:3}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, _ := openTemp(t)
+			ctx := context.Background()
+			if _, err := Migrate(ctx, db.W, old, MigrateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.setUp {
+				if _, err := db.CreateUser(ctx, "me", "hash", time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := Migrate(ctx, db.W, Migrations, MigrateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			s, err := db.GetSettings(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.NumberFormat != tc.want {
+				t.Errorf("number format %q, want %q", s.NumberFormat, tc.want)
+			}
+		})
+	}
+}

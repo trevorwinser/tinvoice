@@ -38,6 +38,10 @@
 | M9 | Payments & dashboard | `v0.7.0` | P1, P2, C2, D1 |
 | M10 | CSV export & backup | `v0.8.0` | Goal 5, D3, B2 |
 | M11 | Hardening, real-use trial, v1.0.0 | `v1.0.0` | §9 success criteria |
+| M12 | PO numbers and projects | `v1.1.0` | issue #20; #21 (projects) |
+| M13 | Read-only API, CLI, cross-platform binaries | `v1.2.0` | issue #22 |
+| M14 | Write API and Harvest import | `v1.3.0` | issues #21, #22 |
+| M15 | Per-table exports for accounting | `v1.4.0` | issue #21 |
 
 Rough size, part-time solo with Claude Code: M0–M3 about 1 week, M4–M7 about 1.5 weeks, M8–M11 about 1.5 weeks.
 
@@ -172,6 +176,51 @@ Rough size, part-time solo with Claude Code: M0–M3 about 1 week, M4–M7 about
 | 11.6 | `README.md`: what it is, screenshots, TrueNAS install guide, configuration reference, upgrade and rollback, links to the release docs. | — |
 | 11.7 | Release `v1.0.0` (no `-rc` for 1.0 once `v1.0.0-rc.1` has run on the NAS for a few days). Pin TrueNAS to `:1.0.0`. | `latest` = `1.0.0`. |
 | 11.8 | **Real-use trial:** a month of real invoicing (PRD §9). Fixes go out as `1.0.x` patch releases. | Success criteria met. |
+
+**rc.1 feedback (before `v1.0.0`):** new installs default to `{CLIENT}-{YYYY}-{SEQ}`; Settings pages ask Save / Undo changes / Keep editing before leaving with unsaved changes; a draft's Finalize button sits at the bottom, above Delete this draft.
+
+## M12 — PO numbers and projects → `v1.1.0`
+
+From the client's answers on #20 and #21.
+
+| # | Task | Done when |
+|---|---|---|
+| 12.1 | Migration: `clients.default_po`; `projects` (id, client_id, name, code, default_po?, archived_at, timestamps); `invoices.po_number`, `invoices.project_id`. | Migration tests from 1.0 data. |
+| 12.2 | PO #: a new invoice copies the client's default PO; editable on a draft; frozen at finalize (snapshot). Changing a default affects only invoices created later. Duplicate takes the current default. | Store + web tests. |
+| 12.3 | Projects: create/edit/archive on the client's page; pick one on the invoice form (filtered to the client). | Web tests. |
+| 12.4 | `{PROJECT}` number token: the project's code. Each distinct client/project prefix counts on its own; an invoice without a project can't be finalized while the format uses `{PROJECT}` (same rule as `{CLIENT}`); a code is locked once it's on an issued invoice. | `internal/invoice` number tests. |
+| 12.5 | Show PO # and project on the PDF, invoice page, invoice list (columns + filters; search matches both), invoice CSV, and `{{.PO}}` / `{{.Project}}` in email templates. | Tests; PDF fixture. |
+| 12.6 | Help page and acceptance checklist; release `v1.1.0`. | — |
+
+## M13 — Read-only API, CLI, cross-platform binaries → `v1.2.0`
+
+| # | Task | Done when |
+|---|---|---|
+| 13.1 | `api_tokens` table (SHA-256 hash, name, created, last used, expiry, revoked). Settings → API tokens: create (shown once), revoke. Shaped so a short-lived token exchange can follow. | Store + web tests. |
+| 13.2 | `/api/v1` on the app's port, `Authorization: Bearer` only (no cookies): clients, projects, invoices (list filters incl. PO/project; lookup by number), invoice detail with lines, invoice PDF, payments. JSON gives names beside IDs. | `httptest` suite. |
+| 13.3 | CLI in the same binary: `tinvoice server` (`serve` and no arguments still work, so the image is unchanged); `login`, `clients list`, `invoices list/get/pdf`, `payments list`; table output or `--json`. | CLI tests against `httptest`. |
+| 13.4 | Credentials precedence: `--url`/`--token` → `TINVOICE_URL`/`TINVOICE_API_TOKEN` → `~/.config/tinvoice/config.json` (written by `login`, on every OS). | Tests. |
+| 13.5 | Release workflow attaches binaries for darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64 (pure-Go SQLite, `CGO_ENABLED=0`). Release `v1.2.0`. | Binaries on the release. |
+
+## M14 — Write API and Harvest import → `v1.3.0`
+
+Needs a Harvest export sample (made-up data) from the client before starting.
+
+| # | Task | Done when |
+|---|---|---|
+| 14.1 | Write endpoints: create client, create project, create draft, record payment. | Tests. |
+| 14.2 | Import endpoint: an invoice with its original number, dates, status (sent / paid / void), lines and payments; marked imported; doesn't consume the numbering sequence; warns when a number could clash with future ones. | Tests. |
+| 14.3 | `tinvoice import harvest <files>`: match or create clients and projects by name; skip numbers that already exist (safe to re-run); `--dry-run`. | Tests on the sample. |
+| 14.4 | Release `v1.3.0`. | — |
+
+## M15 — Per-table exports for accounting → `v1.4.0`
+
+| # | Task | Done when |
+|---|---|---|
+| 15.1 | CSVs for clients, projects, invoices (with PO # and project), invoice lines, payments — names, not IDs. | Golden-file tests. |
+| 15.2 | Available from the API, `tinvoice export <table>`, and Settings → Data. Release `v1.4.0`. | — |
+
+**Not scheduled:** versioned JSON backup/migration format, short-lived token exchange, an import screen in the app.
 
 ---
 

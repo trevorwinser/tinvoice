@@ -101,7 +101,7 @@ CREATE TABLE settings (
   business_tax_id       TEXT NOT NULL DEFAULT '',
   payment_instructions  TEXT NOT NULL DEFAULT '',     -- multi-line, printed on PDF
   logo_path             TEXT,                         -- relative to /data/uploads
-  number_format         TEXT NOT NULL DEFAULT 'INV-{YYYY}-{SEQ:3}',
+  number_format         TEXT NOT NULL DEFAULT 'INV-{YYYY}-{SEQ:3}',  -- new installs: '{CLIENT}-{YYYY}-{SEQ}' (migration 0004)
   default_currency      TEXT NOT NULL DEFAULT 'USD',
   default_terms_days    INTEGER NOT NULL DEFAULT 30,
   default_tax_bp        INTEGER NOT NULL DEFAULT 0,   -- basis points: 1300 = 13.00%

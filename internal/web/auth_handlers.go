@@ -264,5 +264,5 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Logger.Info("password changed", "username", sess.User.Username)
-	http.Redirect(w, r, "/settings/account?done=password", http.StatusSeeOther)
+	savedRedirect(w, r, "/settings/account", "password")
 }
