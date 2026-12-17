@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
 ### Added
 
 - **PO numbers** (#20): a client can have a default PO #, and new invoices start with it. Change it on any draft. It's printed on the PDF under the invoice number, shown on the invoice page and in a new PO # column in the invoice lists, and locked once the invoice is finalized. Changing a default doesn't change existing invoices.
