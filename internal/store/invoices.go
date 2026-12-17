@@ -595,3 +595,13 @@ func sortByAmount(rows []InvoiceRow) {
 	// Largest first; stable, so equal amounts keep the newest-first order.
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Total > rows[j].Total })
 }
+
+// InvoiceIDByNumber returns the id of the invoice with this number.
+func (db *DB) InvoiceIDByNumber(ctx context.Context, number string) (int64, error) {
+	var id int64
+	err := db.R.QueryRowContext(ctx, "SELECT id FROM invoices WHERE number = ?", number).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
+}

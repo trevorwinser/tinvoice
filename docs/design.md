@@ -57,8 +57,10 @@ tinvoice is a single Go binary that serves a web UI rendered on the server and s
 
 ```
 tinvoice/
-├─ cmd/tinvoice/main.go          # flags/env, wiring, `serve` and `healthcheck` subcommands
+├─ cmd/tinvoice/main.go          # env, wiring, `server`, `healthcheck`, `reset-password`; hands client commands to cli
 ├─ internal/
+│  ├─ api/                       # JSON shapes of /api/v1, shared by the server and the CLI
+│  ├─ cli/                       # the command-line client (login, clients, invoices, …) over /api/v1
 │  ├─ config/                    # env parsing + validation
 │  ├─ money/                     # Money type, minor units, rounding, formatting
 │  ├─ invoice/                   # domain: totals calc, status derivation, numbering format
@@ -220,6 +222,20 @@ CREATE TABLE payments (
   method        TEXT NOT NULL DEFAULT '',              -- free text: e-transfer, cheque, ...
   note          TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL
+);
+
+CREATE TABLE api_tokens (                              -- migration 0006
+  id            INTEGER PRIMARY KEY,
+  name          TEXT NOT NULL,                         -- where it's used, e.g. "MacBook"
+  token_hash    BLOB NOT NULL UNIQUE,                  -- sha256 of the token; the token is shown once
+  prefix        TEXT NOT NULL,                         -- first characters ("tinv_ab12cd"), to recognise it
+  kind          TEXT NOT NULL DEFAULT 'personal',      -- 'personal' (Settings); 'access' reserved for token exchange
+  scope         TEXT NOT NULL DEFAULT 'read',          -- 'read' now; 'write' reserved for M14
+  parent_id     INTEGER REFERENCES api_tokens(id),     -- the personal token an access token was minted from
+  created_at    TEXT NOT NULL,
+  last_used_at  TEXT,                                  -- updated at most once a minute
+  expires_at    TEXT,                                  -- NULL = never
+  revoked_at    TEXT                                   -- revoking a parent also ends its children
 );
 ```
 
@@ -390,6 +406,8 @@ The compose window opens in the browser's default Google account. Choosing a dif
 | `GET /settings/account`, `POST /settings/account/password` | Account page, change password. |
 | `GET /settings/logo`, `POST /settings/logo`, `POST /settings/logo/delete` | Serve, upload (multipart), remove the logo. |
 | `GET /settings/backup` | Download backup zip (B2). |
+| `GET /settings/tokens`, `POST /settings/tokens`, `POST /settings/tokens/{id}/revoke` | API tokens: list, create (the token is shown once on the response), revoke. |
+| `GET /api/v1/...` | The read-only API (§8.4). Bearer tokens only. |
 | `GET /healthz` | Liveness: `200 ok` if the DB answers a ping. No auth needed. |
 | `GET /static/*` | Embedded assets, served with long cache headers and a content hash in the URL. |
 
@@ -397,7 +415,7 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
 
 ### 8.2 Middleware chain
 
-`recover` → `requestID + slog access log` → `security headers` → `http.CrossOriginProtection` (CSRF) → `session load` → `requireAuth` (everything except `/login`, `/setup`, `/healthz`, `/static`) → `setupGuard` (redirects to `/setup` while no user exists).
+`recover` → `requestID + slog access log` → `security headers` → then, for the app, `http.CrossOriginProtection` (CSRF) → `session load` → `requireAuth` (everything except `/login`, `/setup`, `/healthz`, `/static`) → `setupGuard` (redirects to `/setup` while no user exists). Paths under `/api/` branch off after the security headers to their own chain: JSON `recover` → bearer-token auth → the API routes. The API never reads the session cookie, so it needs no CSRF check and a signed-in browser can't be used against it.
 
 **Security headers:**
 - `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self' https://mail.google.com`
@@ -426,6 +444,27 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
   - live totals preview, using the same rounding rules as the server, though the server's figure is always the one stored;
   - auto-ticking checklist items when steps 1 and 2 are clicked (the server records them either way).
 
+### 8.4 API (M13, issue #22)
+
+Read-only, under `/api/v1` on the app's own port (so a reverse proxy in front of the app covers it too). Every request needs `Authorization: Bearer <token>`; tokens are made and revoked in Settings → API tokens, and only their sha256 is stored. Tokens look like `tinv_` + 43 base64url characters (256 random bits), so they're easy to spot in logs or by secret scanners. An unknown, expired or revoked token gets `401` with `WWW-Authenticate: Bearer`.
+
+| Path | Answer |
+|---|---|
+| `GET /api/v1/token` | The calling token (name, scope, expiry) and the server version. `tinvoice login` checks a token with it. |
+| `GET /api/v1/clients[?q=&archived=true]` | Clients. |
+| `GET /api/v1/clients/{id}` | A client with its projects. |
+| `GET /api/v1/projects[?client=&archived=true]`, `GET /api/v1/projects/{id}` | Projects, with `client_name`. |
+| `GET /api/v1/invoices` | Filters as on the invoice list: `status` (a status, `unpaid` or `overdue`), `client`, `project`, `po`, `from`, `to`, `q`, `sort`. `client` and `project` take an id, a code or a name. |
+| `GET /api/v1/invoices/{id}`, `GET /api/v1/invoices/by-number?number=` | An invoice with lines, totals and payments. |
+| `GET /api/v1/invoices/{id}/pdf` | The PDF: the stored file for a finalized invoice, rendered for a draft. It doesn't tick the send checklist's download step. |
+| `GET /api/v1/invoices/{id}/payments`, `GET /api/v1/payments[?from=&to=&client=]` | Payments. |
+
+Conventions: lists are `{"data": [...]}` so paging can be added later; amounts are decimal strings in the invoice's currency (`"1234.50"`, never floats); dates are `YYYY-MM-DD` and moments RFC 3339 UTC; names travel beside ids (`client_id` with `client_name`); errors are `{"error": {"code", "message"}}` with codes `unauthorized`, `not_found`, `bad_request`, `method_not_allowed`, `pdf_missing`, `internal`. Other methods than GET get `405`. The shapes live in `internal/api`, which the CLI shares.
+
+**Token exchange later:** the table already has `kind`, `parent_id` and per-token expiry, so a short-lived `access` token can be minted from a `personal` one (e.g. `POST /api/v1/token/exchange`) and dies with it when the parent is revoked. `APITokenByHash` already refuses a token whose parent is revoked.
+
+**CLI.** Client commands are subcommands of the same binary (`tinvoice login`, `clients list`, `projects list`, `invoices list|get|pdf`, `payments list`; tables, or `--json` for the API's JSON). The server is `tinvoice server`; `serve` and no arguments still start it, so the image's `CMD` is unchanged. The server URL and token come from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (on every OS; written by `tinvoice login` with mode 0600 after checking the token). An invoice reference is tried as a number first, then as an id (drafts have no number). Releases attach binaries for macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), built by `scripts/build-binaries.sh`.
+
 ## 9. Configuration
 
 Settings that belong to the environment come from env vars. Everything about the business is edited in the UI and stored in `settings`.
@@ -447,6 +486,7 @@ The PRD's threat model (§11.3) is LAN or tunnel only, one user, never exposed d
 - **Sessions:** a 32-byte random token in cookie `tinvoice_session` (`HttpOnly`, `SameSite=Lax`, `Secure` when configured). Only the sha256 of the token is stored in the database. Logging out deletes the row, and expired rows are cleaned up hourly.
 - **CSRF:** `http.CrossOriginProtection` (Sec-Fetch-Site / Origin checks) on every request that changes data, plus `SameSite=Lax`.
 - **Login throttling:** an in-memory per-IP limiter of 5 failures per 15 minutes, then a 15-minute lockout that doubles each time, **capped at 4 hours** so failed attempts by someone else can't lock you out for days. A successful login or an app restart clears it. The client IP is the connection address; `X-Forwarded-For` is ignored because it's easy to forge, so behind a proxy all logins share one throttle (fine for one user). A wrong username takes as long as a wrong password, using a dummy hash, so it doesn't reveal which was wrong.
+- **API tokens:** 256-bit random, stored as sha256, shown once. Read-only for now. Expiry is chosen at creation (1 year by default; 90 or 30 days, or never); last use is recorded. The token page is `no-store` like every page. Over plain HTTP on a LAN a token is as exposed as the session cookie; use HTTPS (e.g. Tailscale) across untrusted networks.
 - **Recovery:** `tinvoice reset-password` resets the password from the CLI (run with `docker exec -it`; `--password-stdin` for scripts), since there's no email-based reset. It signs out every session.
 - **Caching:** every page response has `Cache-Control: no-store`, since pages contain client and invoice data. Static assets are served with a content-hash `?v=` and cached as `immutable`.
 - **Uploads:** the content type is detected from the file bytes, never trusted from the browser, and the file is stored under a fixed name.

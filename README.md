@@ -137,9 +137,26 @@ All settings are environment variables; everything else is set in the app under 
 
 The container runs as UID/GID 568, has a built-in health check (`/tinvoice healthcheck`), and needs no other volumes.
 
+## Command-line client and API
+
+The same `tinvoice` program is also a command-line client that reads your server over its API (read-only for now). Download it for macOS, Linux or Windows from the [latest release](https://github.com/trevorwinser/tinvoice/releases/latest), unpack it and put it on your PATH. On macOS, if Gatekeeper blocks it, run `xattr -d com.apple.quarantine tinvoice` once.
+
+```sh
+tinvoice login                      # asks for the server address and an API token
+tinvoice invoices list --status unpaid
+tinvoice invoices get ACME-2026-1
+tinvoice invoices pdf ACME-2026-1   # saves ACME-2026-1.pdf
+tinvoice payments list --from 2026-01-01 --json
+tinvoice help                       # every command and option
+```
+
+Create the token in the app under **Settings → API tokens**. The CLI takes the server and token from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (written by `tinvoice login`). Scripts can call the API directly at `/api/v1/` with `Authorization: Bearer <token>`; see [design §8.4](docs/design.md#84-api-m13-issue-22) for the endpoints.
+
+In the container nothing changes: the image still runs the server (`tinvoice server`; the old `serve` still works).
+
 ## Security
 
-- One account, argon2id-hashed password, sessions stored as hashes; sign-in is throttled after repeated failures.
+- One account, argon2id-hashed password, sessions and API tokens stored as hashes; sign-in is throttled after repeated failures.
 - Strict Content-Security-Policy, cross-origin form posts refused, pages never cached.
 - Uploads are checked by content (PNG/JPEG logo only, 1 MB).
 - Meant for your LAN or a private network such as Tailscale; don't expose it directly to the internet.

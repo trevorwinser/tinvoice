@@ -110,3 +110,18 @@ func HashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }
+
+// APITokenPrefix starts every API token, so a leaked one is easy to spot
+// (for example by secret scanners) and to tell from a session token.
+const APITokenPrefix = "tinv_"
+
+// NewAPIToken returns a random API token, the SHA-256 of it for the
+// database, and its first characters for recognising it in a list.
+func NewAPIToken() (token, prefix string, hash []byte, err error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", "", nil, err
+	}
+	token = APITokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+	return token, token[:len(APITokenPrefix)+6], HashToken(token), nil
+}

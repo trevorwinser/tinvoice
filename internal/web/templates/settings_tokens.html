@@ -1,0 +1,75 @@
+{{define "title"}}API tokens{{end}}
+{{define "content"}}
+<div class="page-header">
+  <h1>Settings</h1>
+</div>
+<div class="settings">
+  {{template "settings-nav" .Section}}
+  <div>
+    {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
+    {{with .Data.NewToken}}
+    <section class="card new-token">
+      <h2>Token “{{$.Data.NewName}}” created</h2>
+      <p><strong>Copy it now.</strong> tinvoice keeps only a fingerprint of it, so it can't show it again.</p>
+      <p><code class="mono token-value" id="new-token">{{.}}</code></p>
+      <p class="muted">Use it with the command-line tool:</p>
+      <pre class="mono">tinvoice login --url {{$.Data.BaseURL}}</pre>
+      <p class="muted">or in a script, as the header <code>Authorization: Bearer &lt;token&gt;</code> on requests to <code>{{$.Data.BaseURL}}/api/v1/</code>.</p>
+    </section>
+    {{end}}
+
+    <section class="card">
+      <h2>API tokens</h2>
+      <p class="muted">A token lets a script or the <code>tinvoice</code> command-line tool read your clients, projects, invoices, PDFs and payments over the API. Tokens can only read for now; they can't change anything. Anyone with a token can read your data, so revoke any you no longer use.</p>
+      {{if .Data.Tokens}}
+      <table class="stack">
+        <thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {{range .Data.Tokens}}
+        <tr>
+          <td data-label="Name">{{.Name}}</td>
+          <td data-label="Token" class="mono">{{.Prefix}}…</td>
+          <td data-label="Created">{{date .CreatedAt}}</td>
+          <td data-label="Last used">{{with .LastUsedAt}}{{datetime .}}{{else}}<span class="muted">never</span>{{end}}</td>
+          <td data-label="Expires">{{with .ExpiresAt}}{{date .}}{{else}}<span class="muted">never</span>{{end}}</td>
+          <td data-label="Status">{{if eq .State "Active"}}{{.State}}{{else}}<span class="badge muted-badge">{{.State}}</span>{{end}}</td>
+          <td class="row-actions">
+            {{if not .RevokedAt}}
+            <form method="post" action="/settings/tokens/{{.ID}}/revoke" class="inline">
+              <button type="submit" class="link">Revoke</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+        </tbody>
+      </table>
+      {{else}}
+      <p class="empty">No tokens yet.</p>
+      {{end}}
+    </section>
+
+    <section class="card">
+      <h2>New token</h2>
+      {{with .Errors.form}}<div class="alert error">{{.}}</div>{{end}}
+      <form method="post" action="/settings/tokens" class="form-narrow" novalidate>
+        <div class="field{{if .Errors.name}} has-error{{end}}">
+          <label for="name">Name</label>
+          <input type="text" id="name" name="name" value="{{.Form.name}}" maxlength="100" required autocomplete="off">
+          <span class="hint">Where it's used, e.g. “MacBook” or “Monthly report script”.</span>
+          {{template "field-error" .Errors.name}}
+        </div>
+        <div class="field{{if .Errors.expires}} has-error{{end}}">
+          <label for="expires">Expires after</label>
+          <select id="expires" name="expires">
+            {{$e := .Form.expires}}
+            {{range .Data.Expiries}}<option value="{{.Key}}"{{if eq .Key $e}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          {{template "field-error" .Errors.expires}}
+        </div>
+        <div class="actions"><button type="submit">Create token</button></div>
+      </form>
+    </section>
+  </div>
+</div>
+{{end}}

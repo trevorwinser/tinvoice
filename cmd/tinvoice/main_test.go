@@ -32,6 +32,34 @@ func TestVersionAndUnknownCommand(t *testing.T) {
 	}
 }
 
+func TestHelpAndClientCommands(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"help"}, envMap(nil), nil, &out, &errb); code != 0 {
+		t.Fatalf("help exit %d", code)
+	}
+	for _, want := range []string{"tinvoice [server]", "tinvoice login", "tinvoice invoices pdf", "TINVOICE_API_TOKEN"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("help is missing %q:\n%s", want, out.String())
+		}
+	}
+	// Client commands go to the CLI, which needs a server and token.
+	errb.Reset()
+	env := envMap(map[string]string{"HOME": t.TempDir(), "USERPROFILE": t.TempDir()})
+	code := run(context.Background(), []string{"invoices", "list", "--url", "http://127.0.0.1:1"}, env, nil, &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "no API token") {
+		t.Errorf("invoices list: exit %d, stderr %q", code, errb.String())
+	}
+}
+
+// "server" is the new name for "serve"; both still run the server.
+func TestServerAlias(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"server"}, envMap(map[string]string{"TZ": "Nowhere/Land"}), nil, &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "TZ") {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+}
+
 func TestServeRejectsBadConfig(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := run(context.Background(), []string{"serve"}, envMap(map[string]string{"TZ": "Nowhere/Land"}), nil, &out, &errb)

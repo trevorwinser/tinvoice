@@ -137,6 +137,18 @@
   </section>
 
   <section class="card flush">
+    <h2 class="pad">API and command line</h2>
+    <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
+      {{template "ac" (list "API-01" "An API token is shown once when created, and can be revoked." "Create a token in Settings → API tokens and copy it. Reload the page: only its first characters show. Revoke it: the CLI then says the token was rejected.")}}
+      {{template "ac" (list "API-02" "The API answers only with a valid token." "Open /api/v1/clients in the browser while signed in: it says a token is needed. With curl and the header Authorization: Bearer <token> it lists your clients.")}}
+      {{template "ac" (list "API-03" "The command-line tool runs on your Mac, Windows or Linux computer." "Download it from the GitHub release, run tinvoice login with your server's address and a token, then tinvoice clients list.")}}
+      {{template "ac" (list "API-04" "Invoices can be listed, filtered, shown and downloaded as PDFs from the command line." "Run tinvoice invoices list --status unpaid, tinvoice invoices get <number> and tinvoice invoices pdf <number>; the PDF matches the one in the app.")}}
+      {{template "ac" (list "API-05" "--json output can be used in scripts." "Run tinvoice invoices list --json and read it with a script or jq.")}}
+      {{template "ac" (list "API-06" "The server still starts as before after the upgrade." "Upgrade the app without changing its settings; it starts and works as usual.")}}
+    </tbody></table></div>
+  </section>
+
+  <section class="card flush">
     <h2 class="pad">Running the app</h2>
     <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
       {{template "ac" (list "OPS-01" "Upgrading to a new version keeps all data." "Change the image version as the README describes; everything is still there.")}}

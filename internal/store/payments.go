@@ -147,6 +147,7 @@ GROUP BY lower(method) ORDER BY count(*) DESC, lower(method) LIMIT 20`)
 type PaymentRecord struct {
 	Payment
 	Number   string
+	ClientID int64
 	Client   string
 	Currency string
 }
@@ -154,7 +155,7 @@ type PaymentRecord struct {
 // ListPaymentRecords returns the payments dated from..to (either may be
 // zero for open-ended), oldest first.
 func (db *DB) ListPaymentRecords(ctx context.Context, from, to date.Date) ([]PaymentRecord, error) {
-	q := `SELECT p.id, p.invoice_id, p.paid_on, p.amount_minor, p.method, p.note, p.created_at, i.number, c.name, i.currency
+	q := `SELECT p.id, p.invoice_id, p.paid_on, p.amount_minor, p.method, p.note, p.created_at, i.number, c.id, c.name, i.currency
 FROM payments p JOIN invoices i ON i.id = p.invoice_id JOIN clients c ON c.id = i.client_id WHERE 1=1`
 	var args []any
 	if !from.IsZero() {
@@ -175,7 +176,7 @@ FROM payments p JOIN invoices i ON i.id = p.invoice_id JOIN clients c ON c.id = 
 		var r PaymentRecord
 		var paidOn, created string
 		var amount int64
-		if err := rows.Scan(&r.ID, &r.InvoiceID, &paidOn, &amount, &r.Method, &r.Note, &created, &r.Number, &r.Client, &r.Currency); err != nil {
+		if err := rows.Scan(&r.ID, &r.InvoiceID, &paidOn, &amount, &r.Method, &r.Note, &created, &r.Number, &r.ClientID, &r.Client, &r.Currency); err != nil {
 			return nil, err
 		}
 		r.Amount = money.Minor(amount)

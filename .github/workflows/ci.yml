@@ -37,8 +37,12 @@ jobs:
         run: go test -race -count=1 ./...
       - name: JS live-totals tests (same fixtures as the Go calculator)
         run: node --version && node --test "internal/web/jstest/*.test.cjs"
-      - name: build
-        run: CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/tinvoice
+      - name: build (every release platform)
+        run: |
+          for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do
+            echo "$t"
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -o /dev/null ./cmd/tinvoice
+          done
 
   image:
     runs-on: ubuntu-latest

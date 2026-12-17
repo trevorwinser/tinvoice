@@ -64,24 +64,8 @@ func (s *server) invoicePDF(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if inv.FinalizedAt == nil {
-		v, err := s.invoiceView(r.Context(), inv)
-		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		b, err := s.renderPDF(v)
-		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		w.Header().Set("Content-Type", "application/pdf")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="draft-%d.pdf"`, inv.ID))
-		w.Write(b)
-		return
-	}
 	disposition := "inline"
-	if r.URL.Query().Get("for") == "send" {
+	if inv.FinalizedAt != nil && r.URL.Query().Get("for") == "send" {
 		// Checklist step 1 (design §6): download it, and record that. Once
 		// sent (or void) the record is closed, and it's just a download.
 		disposition = "attachment"
@@ -91,23 +75,61 @@ func (s *server) invoicePDF(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	switch err := s.writePDF(w, r, inv, disposition); {
+	case errors.Is(err, errPDFMissing):
+		s.errorPage(w, r, http.StatusInternalServerError, "PDF file missing",
+			"The PDF for "+inv.Number+" isn't in the data folder's pdfs directory. Restore it from a backup.")
+	case err != nil:
+		s.serverError(w, r, err)
+	}
+}
+
+// errPDFMissing means a finalized invoice's stored PDF file is gone.
+var errPDFMissing = errors.New("finalized PDF missing")
+
+// writePDF sends inv's PDF: a draft is rendered fresh; a finalized invoice
+// is its stored file, exactly as issued. Nothing is written when it fails.
+func (s *server) writePDF(w http.ResponseWriter, r *http.Request, inv store.Invoice, disposition string) error {
+	if inv.FinalizedAt == nil {
+		v, err := s.invoiceView(r.Context(), inv)
+		if err != nil {
+			return err
+		}
+		b, err := s.renderPDF(v)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="draft-%d.pdf"`, disposition, inv.ID))
+		w.Write(b)
+		return nil
+	}
 	path := filepath.Join(s.PDFsDir, filepath.Base(inv.PDFPath))
 	f, err := os.Open(path)
 	if err != nil {
 		s.Logger.Error("finalized PDF missing", "invoice", inv.Number, "path", path, "err", err)
-		s.errorPage(w, r, http.StatusInternalServerError, "PDF file missing",
-			"The PDF for "+inv.Number+" isn't in the data folder's pdfs directory. Restore it from a backup.")
-		return
+		return errPDFMissing
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		s.serverError(w, r, err)
-		return
+		return err
 	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s.pdf"`, disposition, inv.Number))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s.pdf"`, disposition, pdfFileName(inv.Number)))
 	http.ServeContent(w, r, "", fi.ModTime(), f)
+	return nil
+}
+
+// pdfFileName makes an invoice number safe inside a Content-Disposition
+// filename: number formats can hold almost any character.
+func pdfFileName(number string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(`"\/:*?<>|`, r) {
+			return '_'
+		}
+		return r
+	}, number)
 }
 
 // ---------- finalize and mark sent ----------

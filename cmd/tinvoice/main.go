@@ -1,11 +1,7 @@
 // Command tinvoice is a small, self-hosted invoicing app.
 //
-// Usage:
-//
-//	tinvoice [serve]         run the web server (the default)
-//	tinvoice healthcheck     probe the running server; exit 0 if healthy
-//	tinvoice reset-password  set a new password for the account
-//	tinvoice version         print the version
+// Run `tinvoice help` for the commands: the server, its maintenance
+// commands, and the client commands that read a server over its API.
 package main
 
 import (
@@ -17,9 +13,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
+	"slices"
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
+
+	"github.com/trevorwinser/tinvoice/internal/cli"
 	"github.com/trevorwinser/tinvoice/internal/config"
 	"github.com/trevorwinser/tinvoice/internal/store"
 	"github.com/trevorwinser/tinvoice/internal/web"
@@ -41,8 +42,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	if len(args) > 0 {
 		cmd = args[0]
 	}
+	if slices.Contains(cli.Commands, cmd) {
+		return cli.Run(ctx, cmd, args[1:], cli.Env{
+			Getenv: getenv, Stdin: stdin, Stdout: stdout, Stderr: stderr,
+			HomeDir: homeDir(getenv), ReadSecret: readSecret(stdin), Version: version,
+		})
+	}
 	switch cmd {
-	case "serve":
+	case "server", "serve":
 		return serve(ctx, getenv, stdout, stderr)
 	case "healthcheck":
 		return healthcheck(getenv, stderr)
@@ -60,15 +67,46 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	}
 }
 
-const usage = `Usage:
-  tinvoice [serve]         run the web server (the default)
+const usage = `Usage: tinvoice COMMAND
+
+Server commands:
+  tinvoice [server]        run the web server (the default; "serve" also works)
   tinvoice healthcheck     probe the running server; exit 0 if healthy
   tinvoice reset-password  set a new password for the account
                            (prompts; or pass --password-stdin)
   tinvoice version         print the version
 
-Configuration comes from environment variables; see docs/design.md §9.
-`
+  The server's configuration comes from environment variables; see
+  docs/design.md §9.
+
+` + cli.Usage
+
+// homeDir finds the home folder from the environment, as os.UserHomeDir
+// does, but through getenv so tests control it.
+func homeDir(getenv func(string) string) func() (string, error) {
+	return func() (string, error) {
+		v := "HOME"
+		if runtime.GOOS == "windows" {
+			v = "USERPROFILE"
+		}
+		if h := getenv(v); h != "" {
+			return h, nil
+		}
+		return "", fmt.Errorf("%s is not set", v)
+	}
+}
+
+// readSecret reads a token without echoing it when stdin is a terminal.
+func readSecret(stdin io.Reader) func(string) (string, bool, error) {
+	return func(string) (string, bool, error) {
+		f, ok := stdin.(*os.File)
+		if !ok || !term.IsTerminal(int(f.Fd())) {
+			return "", false, nil
+		}
+		b, err := term.ReadPassword(int(f.Fd()))
+		return string(b), true, err
+	}
+}
 
 func serve(ctx context.Context, getenv func(string) string, stdout, stderr io.Writer) int {
 	cfg, err := config.Load(getenv)
