@@ -147,7 +147,17 @@
   function followDefaults() {
     if (po && !poTouched) po.value = expectedPO();
   }
-  client.addEventListener("change", () => { filterProjects(); followDefaults(); });
+  // "New project for this client" follows the chosen client.
+  const newProject = document.getElementById("new-project");
+  const noClient = document.getElementById("new-project-none");
+  function followProjectLink() {
+    if (!newProject) return;
+    const has = client.value !== "";
+    newProject.hidden = !has;
+    if (noClient) noClient.hidden = has;
+    if (has) newProject.href = newProject.href.replace(/\/clients\/\d*\/projects/, "/clients/" + client.value + "/projects");
+  }
+  client.addEventListener("change", () => { filterProjects(); followDefaults(); followProjectLink(); });
   if (project) project.addEventListener("change", followDefaults);
   filterProjects();
 

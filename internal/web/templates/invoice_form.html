@@ -37,7 +37,10 @@
           <option value=""{{if not $pid}} selected{{end}}>No project</option>
           {{range $d.Projects}}<option value="{{.ID}}" data-client="{{.ClientID}}" data-po="{{.DefaultPO}}"{{if eq (printf "%d" .ID) $pid}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
         </select>
-        <span class="hint" id="project-hint">The client's projects. <a href="{{if .Form.client_id}}/clients/{{.Form.client_id}}#projects{{else}}/clients{{end}}">Manage projects</a></span>
+        <span class="hint">
+          <a id="new-project" href="/clients/{{.Form.client_id}}/projects/new?return={{if $d.ID}}/invoices/{{$d.ID}}/edit{{else}}/invoices/new{{end}}"{{if not .Form.client_id}} hidden{{end}}>New project for this client</a>
+          <span id="new-project-none"{{if .Form.client_id}} hidden{{end}}>Choose a client to see its projects.</span>
+        </span>
         {{template "field-error" .Errors.project_id}}
       </div>
       <div class="field{{if .Errors.po}} has-error{{end}}">

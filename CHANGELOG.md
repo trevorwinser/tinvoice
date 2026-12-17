@@ -9,7 +9,7 @@ All notable changes to tinvoice are recorded here. The format follows
 ### Added
 
 - **PO numbers** (#20): a client can have a default PO #, and new invoices start with it. Change it on any draft. It's printed on the PDF under the invoice number, shown on the invoice page and in a new PO # column in the invoice lists, and locked once the invoice is finalized. Changing a default doesn't change existing invoices.
-- **Projects** (#21): add projects to a client on the client page, each with an optional code and default PO # (which wins over the client's). Pick a project on an invoice; it's printed on the PDF. Archive a project when the work ends.
+- **Projects** (#21): add projects to a client from the client page (**New project**) or straight from the invoice form, each with an optional code and default PO # (which wins over the client's). Pick a project on an invoice; it's printed on the PDF. Archive a project when the work ends.
 - `{PROJECT}` in the number format puts the project's code into invoice numbers, e.g. `{CLIENT}-{PROJECT}-{SEQ}` → `ACME-WEB-1`, and each project counts on its own. It needs `{CLIENT}` too.
 - Invoice list: filter by project and by PO #; search also matches them.
 - Email templates: `{{.PO}}` and `{{.Project}}` placeholders.

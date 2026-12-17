@@ -192,3 +192,32 @@ func TestProjectNumbersAndLockedPO(t *testing.T) {
 	}
 	contains(t, b.get(p), "Invoice LF-AO-2026-5 (PO PO-777, Alpha-Omega)")
 }
+
+func TestNewProjectFromInvoiceForm(t *testing.T) {
+	_, b := signedIn(t)
+	client, _, _ := m12Client(t, b)
+
+	// No client chosen: the link waits for one.
+	r := b.get("/invoices/new")
+	contains(t, r, `id="new-project" href="/clients//projects/new?return=/invoices/new" hidden`, "Choose a client to see its projects.")
+	// From a client: the link goes to that client's new project, and back.
+	r = b.get(fmt.Sprintf("/invoices/new?client=%d", client))
+	contains(t, r, fmt.Sprintf(`href="/clients/%d/projects/new?return=/invoices/new"`, client))
+	r = b.get(fmt.Sprintf("/clients/%d/projects/new?return=/invoices/new", client))
+	contains(t, r, `name="return" value="/invoices/new"`, `<a href="/invoices/new">Cancel</a>`)
+	v := projectValues("Docs", "DOC", "PO-55")
+	v.Set("return", "/invoices/new")
+	r = b.post(fmt.Sprintf("/clients/%d/projects", client), v)
+	expect(t, r, 303, "")
+	docs := findProject(t, b, client, "Docs")
+	if want := fmt.Sprintf("/invoices/new?client=%d&project=%d", client, docs); r.location != want {
+		t.Fatalf("back to %q, want %q", r.location, want)
+	}
+	contains(t, b.get(r.location), `name="po" value="PO-55"`)
+	// Only the invoice form is a place to return to.
+	v = projectValues("Other", "", "")
+	v.Set("return", "//evil.example/invoices/1/edit")
+	expect(t, b.post(fmt.Sprintf("/clients/%d/projects", client), v), 303, fmt.Sprintf("/clients/%d?done=projectadded#projects", client))
+	// The client page has New project at the top as well.
+	contains(t, b.get(fmt.Sprintf("/clients/%d", client)), fmt.Sprintf(`<a class="button secondary" href="/clients/%d/projects/new">New project</a>`, client))
+}

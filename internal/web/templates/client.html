@@ -6,6 +6,7 @@
   <h1>{{$c.Name}}{{if $c.Archived}} <span class="badge muted-badge">archived</span>{{end}}</h1>
   <div class="actions tight">
     <a class="button secondary" href="/clients/{{$c.ID}}/edit">Edit</a>
+    {{if not $c.Archived}}<a class="button secondary" href="/clients/{{$c.ID}}/projects/new">New project</a>{{end}}
     <form method="post" action="/clients/{{$c.ID}}/archive" class="inline">
       {{if $c.Archived}}
         <input type="hidden" name="archived" value="0">

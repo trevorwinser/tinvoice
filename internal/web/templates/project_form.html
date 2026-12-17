@@ -7,6 +7,7 @@
 </div>
 {{if .Errors}}<div class="alert error">Nothing was saved. Fix the highlighted fields and try again.</div>{{end}}
 <form method="post" action="{{if $d.ID}}/projects/{{$d.ID}}{{else}}/clients/{{$d.Client.ID}}/projects{{end}}" novalidate>
+  {{with $d.Return}}<input type="hidden" name="return" value="{{.}}">{{end}}
   <section class="card">
     <div class="form-narrow">
       <div class="field{{if .Errors.name}} has-error{{end}}">
@@ -45,7 +46,7 @@
   </section>
   <div class="actions">
     <button type="submit">{{if $d.ID}}Save changes{{else}}Add project{{end}}</button>
-    <a href="/clients/{{$d.Client.ID}}">Cancel</a>
+    <a href="{{with $d.Return}}{{.}}{{else}}/clients/{{$d.Client.ID}}{{end}}">Cancel</a>
   </div>
 </form>
 {{end}}

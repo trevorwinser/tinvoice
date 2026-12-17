@@ -23,6 +23,17 @@ type projectFormData struct {
 	NextNumber  string // preview of the project's next invoice number
 	ScopeLabel  string // " for 2026" or ""
 	NeedConfirm bool   // the next number was lowered
+	Return      string // where to go after adding it (the invoice form), "" for the client page
+}
+
+// projectReturn is where a new project's form came from: only the invoice
+// form, as a path on this site.
+func projectReturn(r *http.Request) string {
+	ret := r.FormValue("return")
+	if ret == "/invoices/new" || strings.HasPrefix(ret, "/invoices/") && strings.HasSuffix(ret, "/edit") && safeNext(ret) == ret {
+		return ret
+	}
+	return ""
 }
 
 func projectForm(p store.Project) map[string]string {
@@ -70,6 +81,9 @@ func (s *server) renderProjectForm(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	d := projectFormData{ID: id, Client: c, PerProject: f.PerProject()}
+	if id == 0 {
+		d.Return = projectReturn(r)
+	}
 	if f.Yearly() {
 		d.ScopeLabel = fmt.Sprintf(" for %d", s.today().Year())
 	}
@@ -156,7 +170,7 @@ func (s *server) projectCreate(w http.ResponseWriter, r *http.Request) {
 	p, form, e := parseProject(r, f.PerProject())
 	if len(e) == 0 {
 		p.ClientID = c.ID
-		_, err = s.Store.CreateProject(r.Context(), p, s.Now())
+		p, err = s.Store.CreateProject(r.Context(), p, s.Now())
 		if err != nil && !projectErrors(err, e) {
 			s.serverError(w, r, err)
 			return
@@ -166,7 +180,15 @@ func (s *server) projectCreate(w http.ResponseWriter, r *http.Request) {
 		s.renderProjectForm(w, r, http.StatusUnprocessableEntity, c, 0, form, e)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/clients/%d?done=projectadded#projects", c.ID), http.StatusSeeOther)
+	switch ret := projectReturn(r); ret {
+	case "":
+		http.Redirect(w, r, fmt.Sprintf("/clients/%d?done=projectadded#projects", c.ID), http.StatusSeeOther)
+	case "/invoices/new":
+		// Back to a new invoice for this client, with the project chosen.
+		http.Redirect(w, r, fmt.Sprintf("/invoices/new?client=%d&project=%d", c.ID, p.ID), http.StatusSeeOther)
+	default:
+		http.Redirect(w, r, ret+"?done=projectadded", http.StatusSeeOther)
+	}
 }
 
 func (s *server) projectEdit(w http.ResponseWriter, r *http.Request) {
