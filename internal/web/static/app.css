@@ -282,6 +282,9 @@ form.inline { display: inline; margin: 0; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.5rem; }
 .grid-4 { display: grid; grid-template-columns: 10rem 10rem minmax(0, 1fr) minmax(0, 2fr); gap: 0 1rem; }
 .grid-3 .span-3 { grid-column: 1 / -1; max-width: 28rem; }
+.grid-3 .span-2 { grid-column: span 2; }
+td.row-actions { text-align: right; width: 1%; white-space: nowrap; }
+td.row-actions > a { margin-right: 0.75rem; }
 .inline-fields { display: flex; gap: 0.5rem; }
 .inline-fields select { width: auto; flex: 0 0 auto; }
 .inline-fields input { flex: 1; min-width: 0; }

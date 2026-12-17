@@ -119,6 +119,24 @@ func (d *doc) clean(s string) string {
 	}, s)
 }
 
+// fit shortens s with "…" until it's no wider than w in the current font,
+// for one-line values such as a long project name.
+func (d *doc) fit(s string, w float64) string {
+	s = d.clean(s)
+	if width, err := d.pdf.MeasureTextWidth(s); err != nil || width <= w {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 1 {
+		r = r[:len(r)-1]
+		t := strings.TrimRight(string(r), " ") + "…"
+		if width, err := d.pdf.MeasureTextWidth(t); err == nil && width <= w {
+			return t
+		}
+	}
+	return s
+}
+
 // wrap splits s into lines no wider than w in the current font, keeping its
 // own line breaks.
 func (d *doc) wrap(s string, w float64) []string {
@@ -204,11 +222,19 @@ func (d *doc) header(logo []byte) error {
 	right += 34
 	const metaW = 200.0
 	x := pageW - margin - metaW
-	for _, m := range [][2]string{{"Invoice no.", v.Number}, {"Issue date", v.IssueDate}, {"Due date", v.DueDate}} {
+	meta := [][2]string{{"Invoice no.", v.Number}}
+	if v.PO != "" {
+		meta = append(meta, [2]string{"PO #", v.PO})
+	}
+	if v.Project != "" {
+		meta = append(meta, [2]string{"Project", v.Project})
+	}
+	meta = append(meta, [2]string{"Issue date", v.IssueDate}, [2]string{"Due date", v.DueDate})
+	for _, m := range meta {
 		d.font(false, 9.5, muted)
 		d.cell(x, right, metaW, m[0], gopdf.Left)
 		d.font(true, 9.5, ink)
-		d.cell(x, right, metaW, m[1], gopdf.Right)
+		d.cell(x, right, metaW, d.fit(m[1], metaW-70), gopdf.Right)
 		right += 14
 	}
 	d.y = max(left, right) + 22

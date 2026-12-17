@@ -47,8 +47,8 @@ func TestExportCSV(t *testing.T) {
 	if cd := r.header.Get("Content-Disposition"); cd != `attachment; filename="invoices-2026-03-01-to-2026-03-31.csv"` {
 		t.Errorf("disposition = %q", cd)
 	}
-	want := "\uFEFFnumber,status,client,issue_date,due_date,sent_date,currency,subtotal,discount,tax,total,paid,balance,voided_date,void_reason\r\n" +
-		"INV-2026-001,paid,Harbor Cafe,2026-03-01,2026-03-31,2026-12-15,USD,1000.00,0.00,0.00,1000.00,1000.00,0.00,,\r\n"
+	want := "\uFEFFnumber,status,client,issue_date,due_date,sent_date,currency,subtotal,discount,tax,total,paid,balance,voided_date,void_reason,po_number,project\r\n" +
+		"INV-2026-001,paid,Harbor Cafe,2026-03-01,2026-03-31,2026-12-15,USD,1000.00,0.00,0.00,1000.00,1000.00,0.00,,,,\r\n"
 	if r.body != want {
 		t.Errorf("invoices.csv =\n%q\nwant\n%q", r.body, want)
 	}

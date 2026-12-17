@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -37,16 +38,29 @@ func (r lineRow) blank() bool {
 // clientOption feeds the client picker; the data attributes let app.js
 // update the currency and due date when the client changes.
 type clientOption struct {
-	ID       int64
-	Name     string
-	Archived bool
-	Currency money.Currency
-	Terms    int
+	ID        int64
+	Name      string
+	Archived  bool
+	Currency  money.Currency
+	Terms     int
+	DefaultPO string
+}
+
+// projectOption feeds the project picker: app.js shows only the chosen
+// client's projects and fills in the PO # from the defaults.
+type projectOption struct {
+	ID        int64
+	ClientID  int64
+	Name      string
+	Archived  bool
+	DefaultPO string // "" = the client's
 }
 
 type invoiceFormData struct {
 	ID          int64 // 0 for a new draft
 	Clients     []clientOption
+	Projects    []projectOption // every client's; app.js filters them
+	ProjectID   string          // the selected project
 	Rows        []lineRow
 	TemplateRow lineRow // the blank row app.js clones
 	Unsaved     bool    // re-shown after a POST: what's on screen isn't saved
@@ -59,7 +73,7 @@ type invoiceFormData struct {
 }
 
 type invoiceForm struct {
-	ClientID                    string
+	ClientID, ProjectID, PO     string
 	IssueDate, DueDate          string
 	DiscountKind, DiscountValue string
 	Notes, Terms                string
@@ -67,7 +81,7 @@ type invoiceForm struct {
 
 func (f invoiceForm) values() map[string]string {
 	return map[string]string{
-		"client_id": f.ClientID, "issue_date": f.IssueDate, "due_date": f.DueDate,
+		"client_id": f.ClientID, "project_id": f.ProjectID, "po": f.PO, "issue_date": f.IssueDate, "due_date": f.DueDate,
 		"discount_kind": f.DiscountKind, "discount_value": f.DiscountValue, "notes": f.Notes, "terms": f.Terms,
 	}
 }
@@ -101,7 +115,25 @@ func (s *server) clientOptions(r *http.Request, st store.Settings, include int64
 			continue
 		}
 		cur, terms := effective(c, st)
-		out = append(out, clientOption{ID: c.ID, Name: c.Name, Archived: c.Archived(), Currency: cur, Terms: terms})
+		out = append(out, clientOption{ID: c.ID, Name: c.Name, Archived: c.Archived(), Currency: cur, Terms: terms,
+			DefaultPO: c.DefaultPO})
+	}
+	return out, nil
+}
+
+// projectOptions lists active projects, plus include (the draft's current
+// project) even when archived.
+func (s *server) projectOptions(r *http.Request, include int64) ([]projectOption, error) {
+	list, err := s.Store.ListProjects(r.Context(), 0, true)
+	if err != nil {
+		return nil, err
+	}
+	var out []projectOption
+	for _, p := range list {
+		if p.Archived() && p.ID != include {
+			continue
+		}
+		out = append(out, projectOption{ID: p.ID, ClientID: p.ClientID, Name: p.Name, Archived: p.Archived(), DefaultPO: p.DefaultPO})
 	}
 	return out, nil
 }
@@ -128,7 +160,13 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 			cur = o.Currency
 		}
 	}
-	d := invoiceFormData{ID: id, Clients: opts, Rows: rows, TemplateRow: blankRows(1, st)[0], Currency: cur, Totals: totals,
+	pid, _ := strconv.ParseInt(f.ProjectID, 10, 64)
+	projects, err := s.projectOptions(r, pid)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	d := invoiceFormData{ID: id, Clients: opts, Projects: projects, ProjectID: f.ProjectID, Rows: rows, TemplateRow: blankRows(1, st)[0], Currency: cur, Totals: totals,
 		Unsaved:     r.Method == http.MethodPost,
 		DefaultKind: st.DefaultLineKind, DefaultUnit: st.DefaultUnit, DefaultTax: money.PercentInput(st.DefaultTaxBP)}
 	d.Units = store.MergeUnits([]string{st.DefaultUnit}, st.Units)
@@ -141,10 +179,11 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 
 // parseInvoiceForm reads and checks the draft form. It returns the draft
 // (valid only when errs is empty), what was typed, and the line rows.
-func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentClient int64) (store.Draft, invoiceForm, []lineRow, formErrors, error) {
+func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentClient, currentProject int64) (store.Draft, invoiceForm, []lineRow, formErrors, error) {
 	e := formErrors{}
 	f := invoiceForm{
 		ClientID:      strings.TrimSpace(r.PostFormValue("client_id")),
+		ProjectID:     strings.TrimSpace(r.PostFormValue("project_id")),
 		IssueDate:     strings.TrimSpace(r.PostFormValue("issue_date")),
 		DueDate:       strings.TrimSpace(r.PostFormValue("due_date")),
 		DiscountKind:  r.PostFormValue("discount_kind"),
@@ -153,7 +192,8 @@ func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentCli
 	var d store.Draft
 	f.Notes = e.text(r, "notes", "Notes", 2000)
 	f.Terms = e.text(r, "terms", "Terms", 500)
-	d.Notes, d.Terms = f.Notes, f.Terms
+	f.PO = e.text(r, "po", "PO #", maxPO)
+	d.Notes, d.Terms, d.PONumber = f.Notes, f.Terms, f.PO
 
 	// Client → currency and terms.
 	cur, _ := money.Lookup(st.DefaultCurrency)
@@ -176,6 +216,29 @@ func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentCli
 		}
 	}
 	d.Currency = cur.Code
+
+	// Project: optional, one of the client's.
+	if f.ProjectID != "" {
+		var p store.Project
+		pid, err := strconv.ParseInt(f.ProjectID, 10, 64)
+		if err != nil || pid < 1 {
+			err = store.ErrNotFound
+		} else {
+			p, err = s.Store.GetProject(r.Context(), pid)
+		}
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			e["project_id"] = "Choose one of the client's projects, or none."
+		case err != nil:
+			return d, f, nil, e, err
+		case d.ClientID != 0 && p.ClientID != d.ClientID:
+			e["project_id"] = "That project belongs to another client. Choose one of this client's projects, or none."
+		case p.Archived() && p.ID != currentProject:
+			e["project_id"] = "That project is archived. Restore it first, or choose another."
+		default:
+			d.ProjectID = p.ID
+		}
+	}
 
 	// Dates: an empty due date follows the client's terms.
 	issue, err := date.Parse(f.IssueDate)
@@ -313,23 +376,31 @@ func (s *server) invoiceNew(w http.ResponseWriter, r *http.Request) {
 			f.ClientID = strconv.FormatInt(c.ID, 10)
 			_, terms := effective(c, st)
 			f.DueDate = s.today().AddDays(terms).String()
+			f.PO = c.DefaultPO
+			// ?project= (from a project link) picks it, with its default PO.
+			if pid, err := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64); err == nil {
+				if p, err := s.Store.GetProject(r.Context(), pid); err == nil && p.ClientID == c.ID && !p.Archived() {
+					f.ProjectID = strconv.FormatInt(p.ID, 10)
+					f.PO = store.DefaultPO(c, &p)
+				}
+			}
 		}
 	}
 	s.renderInvoiceForm(w, r, http.StatusOK, st, 0, f, blankRows(blankRowsNew, st), nil, nil)
 }
 
 func (s *server) invoiceCreate(w http.ResponseWriter, r *http.Request) {
-	s.saveDraft(w, r, 0, 0)
+	s.saveDraft(w, r, 0, 0, 0)
 }
 
 // saveDraft handles both create (id 0) and update.
-func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id, currentClient int64) {
+func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id, currentClient, currentProject int64) {
 	st, err := s.Store.GetSettings(r.Context())
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	d, f, rows, e, err := s.parseInvoiceForm(r, st, currentClient)
+	d, f, rows, e, err := s.parseInvoiceForm(r, st, currentClient, currentProject)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -355,6 +426,14 @@ func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id, currentCl
 		err = s.Store.UpdateDraft(r.Context(), id, d, s.Now())
 	}
 	switch {
+	case errors.Is(err, store.ErrProjectMismatch):
+		// The project changed hands between the check and the save.
+		cur, _ := money.Lookup(d.Currency)
+		totals := previewTotals(d, rows, cur)
+		rows = append(rows, blankRows(blankRowsEdit, st)...)
+		s.renderInvoiceForm(w, r, http.StatusUnprocessableEntity, st, id, f, rows,
+			formErrors{"project_id": "That project belongs to another client."}, totals)
+		return
 	case errors.Is(err, store.ErrNotDraft):
 		s.notDraft(w, r, id)
 		return
@@ -485,7 +564,8 @@ func (s *server) renderInvoiceWith(w http.ResponseWriter, r *http.Request, statu
 
 func formFromInvoice(inv store.Invoice, cur money.Currency) (invoiceForm, []lineRow) {
 	f := invoiceForm{
-		ClientID: strconv.FormatInt(inv.ClientID, 10), IssueDate: inv.IssueDate.String(), DueDate: inv.DueDate.String(),
+		ClientID: strconv.FormatInt(inv.ClientID, 10), PO: inv.PONumber,
+		IssueDate: inv.IssueDate.String(), DueDate: inv.DueDate.String(),
 		DiscountKind: string(inv.Discount.Kind), Notes: inv.Notes, Terms: inv.Terms,
 	}
 	switch inv.Discount.Kind {
@@ -493,6 +573,9 @@ func formFromInvoice(inv store.Invoice, cur money.Currency) (invoiceForm, []line
 		f.DiscountValue = money.PercentInput(inv.Discount.Value)
 	case invoice.FixedDiscount:
 		f.DiscountValue = money.Input(money.Minor(inv.Discount.Value), cur)
+	}
+	if inv.ProjectID != 0 {
+		f.ProjectID = strconv.FormatInt(inv.ProjectID, 10)
 	}
 	rows := make([]lineRow, len(inv.Lines))
 	for i, l := range inv.Lines {
@@ -539,7 +622,7 @@ func (s *server) invoiceUpdate(w http.ResponseWriter, r *http.Request) {
 		s.notDraft(w, r, inv.ID)
 		return
 	}
-	s.saveDraft(w, r, inv.ID, inv.ClientID)
+	s.saveDraft(w, r, inv.ID, inv.ClientID, inv.ProjectID)
 }
 
 // ---------- delete / duplicate ----------
@@ -561,7 +644,8 @@ func (s *server) invoiceDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // invoiceDuplicate copies an invoice into a new draft dated today (PRD I6).
-// Currency and due date follow the client's current settings.
+// Currency, due date and PO # follow the client's (and project's) current
+// settings; an archived project is dropped.
 func (s *server) invoiceDuplicate(w http.ResponseWriter, r *http.Request) {
 	inv, ok := s.loadInvoice(w, r)
 	if !ok {
@@ -580,7 +664,17 @@ func (s *server) invoiceDuplicate(w http.ResponseWriter, r *http.Request) {
 	cur, terms := effective(c, st)
 	today := s.today()
 	d := store.Draft{ClientID: c.ID, Currency: cur.Code, IssueDate: today, DueDate: today.AddDays(terms),
-		Discount: inv.Discount, Notes: inv.Notes, Terms: inv.Terms, Lines: inv.Lines}
+		Discount: inv.Discount, Notes: inv.Notes, Terms: inv.Terms, Lines: inv.Lines, PONumber: c.DefaultPO}
+	if inv.ProjectID != 0 {
+		p, err := s.Store.GetProject(r.Context(), inv.ProjectID)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		if !p.Archived() {
+			d.ProjectID, d.PONumber = p.ID, store.DefaultPO(c, &p)
+		}
+	}
 	if d.Discount.Kind == invoice.FixedDiscount && cur.Code != inv.Currency {
 		d.Discount = invoice.Discount{Kind: invoice.NoDiscount} // an amount in another currency makes no sense
 	}
@@ -597,11 +691,19 @@ func (s *server) invoiceDuplicate(w http.ResponseWriter, r *http.Request) {
 type invoiceListData struct {
 	Rows     []store.InvoiceRow
 	Clients  []store.Client
+	Projects []projectChoice
 	Filter   map[string]string
 	Sorts    []struct{ Key, Label, SQL string }
 	Statuses [][2]string
 	Filtered bool
 	Errors   map[string]string
+}
+
+// projectChoice is one entry of the list's project filter.
+type projectChoice struct {
+	ID       int64
+	Label    string // "Client — Project"
+	Archived bool
 }
 
 var statusFilters = [][2]string{
@@ -614,7 +716,8 @@ var statusFilters = [][2]string{
 // keeps the filter state.
 func invoiceFilterFrom(q url.Values) (store.InvoiceFilter, map[string]string, map[string]string) {
 	f := store.InvoiceFilter{Q: strings.TrimSpace(q.Get("q")), Sort: q.Get("sort")}
-	vals := map[string]string{"q": f.Q, "sort": f.Sort, "status": "", "client": "", "from": "", "to": ""}
+	f.PO = strings.TrimSpace(q.Get("po"))
+	vals := map[string]string{"q": f.Q, "sort": f.Sort, "status": "", "client": "", "project": "", "po": f.PO, "from": "", "to": ""}
 	errs := map[string]string{}
 	for _, sf := range statusFilters {
 		if sf[0] == q.Get("status") {
@@ -623,6 +726,9 @@ func invoiceFilterFrom(q url.Values) (store.InvoiceFilter, map[string]string, ma
 	}
 	if id, err := strconv.ParseInt(q.Get("client"), 10, 64); err == nil && id > 0 {
 		f.ClientID, vals["client"] = id, q.Get("client")
+	}
+	if id, err := strconv.ParseInt(q.Get("project"), 10, 64); err == nil && id > 0 {
+		f.ProjectID, vals["project"] = id, q.Get("project")
 	}
 	for _, p := range []struct {
 		key string
@@ -655,9 +761,24 @@ func (s *server) invoicesList(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	filtered := f.Status != "" || f.ClientID != 0 || !f.From.IsZero() || !f.To.IsZero() || f.Q != "" || len(errs) > 0
+	projects, err := s.Store.ListProjects(r.Context(), 0, true)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	names := map[int64]string{}
+	for _, c := range clients {
+		names[c.ID] = c.Name
+	}
+	var choices []projectChoice
+	for _, p := range projects {
+		choices = append(choices, projectChoice{ID: p.ID, Label: names[p.ClientID] + " — " + p.Name, Archived: p.Archived()})
+	}
+	sort.SliceStable(choices, func(i, j int) bool { return strings.ToLower(choices[i].Label) < strings.ToLower(choices[j].Label) })
+	filtered := f.Status != "" || f.ClientID != 0 || f.ProjectID != 0 || f.PO != "" ||
+		!f.From.IsZero() || !f.To.IsZero() || f.Q != "" || len(errs) > 0
 	s.render(w, r, http.StatusOK, "invoices", view{Nav: "invoices", Flash: flash(r), Data: invoiceListData{
-		Rows: rows, Clients: clients, Filter: vals, Sorts: store.InvoiceSorts, Statuses: statusFilters,
+		Rows: rows, Clients: clients, Projects: choices, Filter: vals, Sorts: store.InvoiceSorts, Statuses: statusFilters,
 		Filtered: filtered, Errors: errs,
 	}})
 }

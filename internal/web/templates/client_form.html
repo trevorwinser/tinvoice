@@ -26,7 +26,7 @@
         <span class="hint">2–10 letters or digits, unique to this client.{{if .Data.PerClient}} Your invoice numbers include it, e.g. <span class="mono">{{.Data.NextNumber}}</span>.{{else}} Add <code>{CLIENT}</code> to the number format in Settings → Invoicing to put it in invoice numbers.{{end}}</span>
         {{template "field-error" .Errors.code}}
       </div>
-      {{if and .Data.PerClient .Data.ID}}
+      {{if and .Data.PerClient .Data.ID (not .Data.PerProject)}}
       <div class="field{{if .Errors.next_seq}} has-error{{end}}">
         <label for="next_seq">Next invoice number{{.Data.ScopeLabel}}</label>
         <input type="number" id="next_seq" name="next_seq" value="{{.Form.next_seq}}" min="1" step="1" inputmode="numeric">
@@ -35,6 +35,12 @@
         {{if .Data.NeedConfirm}}<label class="check"><input type="checkbox" name="confirm_lower" value="1"> Yes, use a lower number</label>{{end}}
       </div>
       {{end}}
+      <div class="field{{if .Errors.default_po}} has-error{{end}}">
+        <label for="default_po">Default PO # <span class="muted">(optional)</span></label>
+        <input type="text" id="default_po" name="default_po" value="{{.Form.default_po}}" maxlength="50">
+        <span class="hint">New invoices for this client start with it; you can change it on each draft. A project can have its own. Changing it doesn't change existing invoices.</span>
+        {{template "field-error" .Errors.default_po}}
+      </div>
       <div class="field{{if .Errors.contact_name}} has-error{{end}}">
         <label for="contact_name">Contact person</label>
         <input type="text" id="contact_name" name="contact_name" value="{{.Form.contact_name}}">

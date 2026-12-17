@@ -15,12 +15,16 @@
           <div class="field{{if .Errors.number_format}} has-error{{end}}">
             <label for="number_format">Number format</label>
             <input type="text" id="number_format" name="number_format" value="{{.Form.number_format}}" class="mono" spellcheck="false">
-            <span class="hint"><code>{YYYY}</code> year, <code>{YY}</code> 2-digit year, <code>{MM}</code> month, <code>{SEQ}</code> sequence, <code>{SEQ:3}</code> sequence padded to 3 digits, <code>{CLIENT}</code> the client's code. With a year in the format, numbering restarts each year. With <code>{CLIENT}</code>, each client counts from 1 on its own, e.g. <code>{CLIENT}-{YYYY}-{SEQ:3}</code>.</span>
+            <span class="hint"><code>{YYYY}</code> year, <code>{YY}</code> 2-digit year, <code>{MM}</code> month, <code>{SEQ}</code> sequence, <code>{SEQ:3}</code> sequence padded to 3 digits, <code>{CLIENT}</code> the client's code, <code>{PROJECT}</code> the project's code (needs <code>{CLIENT}</code> too). With a year in the format, numbering restarts each year. With <code>{CLIENT}</code>, each client counts from 1 on its own, e.g. <code>{CLIENT}-{YYYY}-{SEQ:3}</code>; with <code>{PROJECT}</code>, each project does, e.g. <code>{CLIENT}-{PROJECT}-{SEQ}</code>.</span>
             {{template "field-error" .Errors.number_format}}
           </div>
           {{if .Data.PerClient}}
           <input type="hidden" name="next_seq" value="{{.Form.next_seq}}">
+          {{if .Data.PerProject}}
+          <p class="hint">Numbers look like <strong class="mono">{{.Data.NextNumber}}</strong> for a client coded {{exampleCode}} and a project coded {{exampleProject}}. Each project counts on its own: set codes on the client's and project's edit pages, and a project's next number there if you're moving from another app. Every invoice then needs a project to be finalized.</p>
+          {{else}}
           <p class="hint">Numbers look like <strong class="mono">{{.Data.NextNumber}}</strong> for a client coded {{exampleCode}}. Each client counts on its own: set a client's code, and its next number if you're moving from another app, on the client's edit page.</p>
+          {{end}}
           {{else}}
           <div class="field{{if .Errors.next_seq}} has-error{{end}}">
             <label for="next_seq">Next number{{.Data.ScopeLabel}}</label>

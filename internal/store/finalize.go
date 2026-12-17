@@ -23,6 +23,8 @@ var (
 	ErrAlreadySent   = errors.New("this invoice has already been marked as sent")
 	ErrHasPayments   = errors.New("this invoice has payments; delete them before voiding it")
 	ErrNoClientCode  = errors.New("invoice numbers include the client's code, and this client has none yet; give it one on the client's page")
+	ErrNoProject     = errors.New("invoice numbers include a project code; choose this invoice's project first")
+	ErrNoProjectCode = errors.New("invoice numbers include the project's code, and this project has none yet; give it one on the project's page")
 )
 
 // ErrNumberTaken means the next number in the sequence is already on an
@@ -55,15 +57,18 @@ type Party struct {
 type Snapshot struct {
 	Business            Party              `json:"business"`
 	Client              Party              `json:"client"`
+	Project             string             `json:"project,omitempty"` // the project's name at the time
 	PaymentInstructions string             `json:"payment_instructions,omitempty"`
 	Footer              string             `json:"footer,omitempty"`
 	Logo                string             `json:"logo,omitempty"` // logo file name at the time, under uploads
 	TaxGroups           []invoice.TaxGroup `json:"tax_groups,omitempty"`
 }
 
-// SnapshotOf builds the snapshot from current settings and client details.
-func SnapshotOf(s Settings, c Client, t invoice.Totals) Snapshot {
+// SnapshotOf builds the snapshot from current settings, client details and
+// project name ("" for none).
+func SnapshotOf(s Settings, c Client, project string, t invoice.Totals) Snapshot {
 	return Snapshot{
+		Project: project,
 		Business: Party{Name: s.BusinessName, Address: s.BusinessAddress, Email: s.BusinessEmail,
 			Phone: s.BusinessPhone, TaxID: s.BusinessTaxID},
 		Client:              Party{Name: c.Name, Contact: c.ContactName, Address: c.BillingAddress, TaxID: c.TaxID},
@@ -124,20 +129,29 @@ func (db *DB) Finalize(ctx context.Context, id int64, now time.Time, pdfDir stri
 	if err != nil {
 		return inv, fmt.Errorf("number format: %w", err)
 	}
-	scope, seqClient := format.Scope(inv.IssueDate), int64(0)
-	if format.PerClient() {
-		if client.Code == "" {
-			return inv, ErrNoClientCode
-		}
-		seqClient = client.ID
+	if format.PerClient() && client.Code == "" {
+		return inv, ErrNoClientCode
 	}
-	seq := int64(1)
-	err = tx.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE client_id = ? AND scope = ?",
-		seqClient, scope).Scan(&seq)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var project Project
+	if inv.ProjectID != 0 {
+		if project, err = getProject(ctx, tx, inv.ProjectID); err != nil {
+			return inv, fmt.Errorf("project %d: %w", inv.ProjectID, err)
+		}
+	}
+	if format.PerProject() {
+		switch {
+		case inv.ProjectID == 0:
+			return inv, ErrNoProject
+		case project.Code == "":
+			return inv, ErrNoProjectCode
+		}
+	}
+	key := SeqKeyFor(format, client.ID, inv.ProjectID, inv.IssueDate)
+	seq, err := nextSeq(ctx, tx, key)
+	if err != nil {
 		return inv, err
 	}
-	number := format.Format(seq, inv.IssueDate, client.Code)
+	number := format.Format(seq, inv.IssueDate, client.Code, project.Code)
 	var used int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM invoices WHERE number = ?", number).Scan(&used); err != nil {
 		return inv, err
@@ -145,12 +159,11 @@ func (db *DB) Finalize(ctx context.Context, id int64, now time.Time, pdfDir stri
 	if used > 0 {
 		return inv, ErrNumberTaken{number}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO number_sequences (client_id, scope, next_seq) VALUES (?, ?, ?)
-ON CONFLICT (client_id, scope) DO UPDATE SET next_seq = excluded.next_seq`, seqClient, scope, seq+1); err != nil {
+	if err := setNextSeq(ctx, tx, key, seq+1); err != nil {
 		return inv, err
 	}
 
-	snap := SnapshotOf(settings, client, totals)
+	snap := SnapshotOf(settings, client, project.Name, totals)
 	snapJSON, err := json.Marshal(snap)
 	if err != nil {
 		return inv, err

@@ -91,6 +91,8 @@ func ParseRecipients(s string) ([]string, error) {
 // currency symbol and dates as YYYY-MM-DD (design §6).
 type Data struct {
 	Number       string
+	PO           string // "" when the invoice has none
+	Project      string // "" when the invoice has none
 	ClientName   string
 	ContactName  string
 	Total        string
@@ -126,6 +128,8 @@ func Validate(subjectTmpl, bodyTmpl string) error {
 // Sample is example data for template previews (the PRD E1 example).
 var Sample = Data{
 	Number:       "INV-2026-003",
+	PO:           "PO-4471",
+	Project:      "Menu redesign",
 	ClientName:   "Harbor Cafe",
 	ContactName:  "Sam",
 	Total:        "$1,000.00",
@@ -155,7 +159,7 @@ func cleanErr(err error) error {
 		msg = msg[i+2:]
 	}
 	if strings.Contains(msg, "can't evaluate field") {
-		msg += " (available: .Number .ClientName .ContactName .Total .Balance .DueDate .IssueDate .BusinessName)"
+		msg += " (available: .Number .PO .Project .ClientName .ContactName .Total .Balance .DueDate .IssueDate .BusinessName)"
 	}
 	return errors.New(msg)
 }

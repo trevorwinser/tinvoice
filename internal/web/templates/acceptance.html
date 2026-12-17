@@ -49,6 +49,8 @@
       {{template "ac" (list "CLI-01" "Clients can be added, edited, searched and archived." "Add two clients, edit one, search by contact name, archive one and find it with Show archived.")}}
       {{template "ac" (list "CLI-02" "A client's own currency and payment terms override your defaults." "Give a client CAD and Net 15; a new invoice for them uses CAD and a due date 15 days out.")}}
       {{template "ac" (list "CLI-03" "The client page lists their invoices and what they still owe." "Open a client with a partly paid invoice: the outstanding amount matches the invoice balance.")}}
+      {{template "ac" (list "CLI-04" "A client's default PO # starts new invoices; changing it later doesn't change existing ones." "Set a default PO, create an invoice, change the default: the first invoice keeps the old PO and a new one gets the new PO.")}}
+      {{template "ac" (list "CLI-05" "Projects can be added, edited and archived on the client page; a project's default PO # wins over the client's." "Add a project with its own PO; a new invoice for that project starts with the project's PO, one without a project with the client's.")}}
     </tbody></table></div>
   </section>
 
@@ -72,6 +74,8 @@
     <div class="table-scroll"><table class="stack ac-table">{{template "ac-head"}}<tbody>
       {{template "ac" (list "NUM-01" "Numbers are given when an invoice is finalized, in that order, with no gaps." "For one client, create drafts A, B and C; delete B; finalize C then A: they get, for example, ACME-2026-1 then ACME-2026-2.")}}
       {{template "ac" (list "NUM-02" "The year in the number comes from the issue date." "In January, finalize an invoice issued the previous December: it gets last year's number.")}}
+      {{template "ac" (list "NUM-08" "The PO # and project are on the PDF and locked once finalized." "Finalize an invoice with both: the PDF shows them under the invoice number, and the invoice can't be edited.")}}
+      {{template "ac" (list "NUM-09" "With {PROJECT} in the format, each project counts on its own." "Use {CLIENT}-{PROJECT}-{SEQ}; finalize two invoices for one project and one for another: ACME-WEB-1, ACME-WEB-2, ACME-APP-1.")}}
       {{template "ac" (list "NUM-07" "Finalize is at the bottom of a draft, just above Delete this draft." "Open a draft and scroll to the end.")}}
       {{template "ac" (list "NUM-03" "A finalized invoice can't be changed." "After finalizing, there is no Edit; the lines, client and dates are fixed.")}}
       {{template "ac" (list "NUM-04" "A voided invoice keeps its number, shows as void, and its number is never reused." "Void an invoice with a reason, then finalize another: it gets the next number.")}}
@@ -108,6 +112,7 @@
       {{template "ac" (list "DSH-02" "Other currencies are listed separately, not converted." "Create and finalize an invoice in a second currency.")}}
       {{template "ac" (list "DSH-03" "Recent activity lists finalized, sent and payment events, newest first." "Do each action and check the dashboard.")}}
       {{template "ac" (list "DSH-04" "The invoice list filters by status, client and dates, searches, and sorts, as you change it." "Combine filters; reload the page: the filters are kept.")}}
+      {{template "ac" (list "DSH-05" "The invoice list shows the PO # and project, and filters by both." "Filter by a PO and by a project; search for a PO.")}}
     </tbody></table></div>
   </section>
 

@@ -21,7 +21,7 @@
           <label for="body">Body</label>
           <textarea id="body" name="body" rows="9" spellcheck="false">{{.Form.body}}</textarea>
           {{template "field-error" .Errors.body}}
-          <span class="hint">Placeholders: <code>{{"{{"}}.Number}}</code> <code>{{"{{"}}.ClientName}}</code> <code>{{"{{"}}.ContactName}}</code> <code>{{"{{"}}.Total}}</code> <code>{{"{{"}}.Balance}}</code> <code>{{"{{"}}.DueDate}}</code> <code>{{"{{"}}.IssueDate}}</code> <code>{{"{{"}}.BusinessName}}</code></span>
+          <span class="hint">Placeholders: <code>{{"{{"}}.Number}}</code> <code>{{"{{"}}.PO}}</code> <code>{{"{{"}}.Project}}</code> <code>{{"{{"}}.ClientName}}</code> <code>{{"{{"}}.ContactName}}</code> <code>{{"{{"}}.Total}}</code> <code>{{"{{"}}.Balance}}</code> <code>{{"{{"}}.DueDate}}</code> <code>{{"{{"}}.IssueDate}}</code> <code>{{"{{"}}.BusinessName}}</code></span>
         </div>
         <div class="field">
           <label class="check"><input type="checkbox" name="bcc_self" value="1"{{if .Form.bcc_self}} checked{{end}}> BCC myself{{with .Data.BusinessEmail}} ({{.}}){{end}}</label>

@@ -118,6 +118,11 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /clients/{id}/edit", s.authed(s.clientEdit))
 	mux.Handle("POST /clients/{id}", s.authed(s.clientUpdate))
 	mux.Handle("POST /clients/{id}/archive", s.authed(s.clientArchive))
+	mux.Handle("GET /clients/{id}/projects/new", s.authed(s.projectNew))
+	mux.Handle("POST /clients/{id}/projects", s.authed(s.projectCreate))
+	mux.Handle("GET /projects/{id}/edit", s.authed(s.projectEdit))
+	mux.Handle("POST /projects/{id}", s.authed(s.projectUpdate))
+	mux.Handle("POST /projects/{id}/archive", s.authed(s.projectArchive))
 
 	mux.Handle("GET /invoices", s.authed(s.invoicesList))
 	mux.Handle("GET /invoices/new", s.authed(s.invoiceNew))
@@ -186,13 +191,14 @@ func (s *server) parsePages() map[string]*template.Template {
 			}
 			return money.Format(m, c)
 		},
-		"input":       money.Input,
-		"qty":         money.FormatQuantity,
-		"pct":         money.FormatPercent,
-		"add":         func(a, b int) int { return a + b },
-		"join":        strings.Join,
-		"list":        func(v ...string) []string { return v },
-		"exampleCode": func() string { return exampleCode },
+		"input":          money.Input,
+		"qty":            money.FormatQuantity,
+		"pct":            money.FormatPercent,
+		"add":            func(a, b int) int { return a + b },
+		"join":           strings.Join,
+		"list":           func(v ...string) []string { return v },
+		"exampleCode":    func() string { return exampleCode },
+		"exampleProject": func() string { return exampleProject },
 		// datetime shows a moment as local YYYY-MM-DD HH:MM (PRD §11.2).
 		"datetime": func(t time.Time) string { return t.In(s.Location).Format("2006-01-02 15:04") },
 	}

@@ -1,0 +1,51 @@
+{{define "title"}}{{if .Data.ID}}Edit project{{else}}New project{{end}}{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<p class="crumbs"><a href="/clients">Clients</a> · <a href="/clients/{{$d.Client.ID}}">{{$d.Client.Name}}</a></p>
+<div class="page-header">
+  <h1>{{if $d.ID}}Edit project{{else}}New project{{end}}</h1>
+</div>
+{{if .Errors}}<div class="alert error">Nothing was saved. Fix the highlighted fields and try again.</div>{{end}}
+<form method="post" action="{{if $d.ID}}/projects/{{$d.ID}}{{else}}/clients/{{$d.Client.ID}}/projects{{end}}" novalidate>
+  <section class="card">
+    <div class="form-narrow">
+      <div class="field{{if .Errors.name}} has-error{{end}}">
+        <label for="name">Name</label>
+        <input type="text" id="name" name="name" value="{{.Form.name}}" required autofocus>
+        <span class="hint">Shown on the invoice, e.g. "Alpha-Omega". Unique among {{$d.Client.Name}}'s projects.</span>
+        {{template "field-error" .Errors.name}}
+      </div>
+      <div class="field{{if .Errors.code}} has-error{{end}}">
+        <label for="code">Invoice code{{if not $d.PerProject}} <span class="muted">(optional)</span>{{end}}</label>
+        {{if and $d.CodeLocked .Form.code}}
+        <input type="text" id="code" name="code" value="{{.Form.code}}" class="mono" readonly>
+        <span class="hint">This code is in invoices you've issued, so it can't change.</span>
+        {{else}}
+        <input type="text" id="code" name="code" value="{{.Form.code}}" class="mono code-input" maxlength="10" autocapitalize="characters" spellcheck="false" placeholder="WEB">
+        <span class="hint">2–10 letters or digits.{{if $d.PerProject}} Your invoice numbers include it{{with $d.NextNumber}}, e.g. <span class="mono">{{.}}</span>{{end}}.{{else}} Add <code>{PROJECT}</code> to the number format in Settings → Invoicing to put it in invoice numbers.{{end}}</span>
+        {{end}}
+        {{template "field-error" .Errors.code}}
+      </div>
+      {{if and $d.PerProject $d.ID}}
+      <div class="field{{if .Errors.next_seq}} has-error{{end}}">
+        <label for="next_seq">Next invoice number{{$d.ScopeLabel}}</label>
+        <input type="number" id="next_seq" name="next_seq" value="{{.Form.next_seq}}" min="1" step="1" inputmode="numeric">
+        {{with $d.NextNumber}}<span class="hint">This project's next invoice will be <strong class="mono">{{.}}</strong>.</span>{{end}}
+        {{template "field-error" .Errors.next_seq}}
+        {{if $d.NeedConfirm}}<label class="check"><input type="checkbox" name="confirm_lower" value="1"> Yes, use a lower number</label>{{end}}
+      </div>
+      {{end}}
+      <div class="field{{if .Errors.default_po}} has-error{{end}}">
+        <label for="default_po">Default PO # <span class="muted">(optional)</span></label>
+        <input type="text" id="default_po" name="default_po" value="{{.Form.default_po}}" maxlength="50">
+        <span class="hint">New invoices for this project start with it, instead of the client's default{{with $d.Client.DefaultPO}} ({{.}}){{end}}. Changing it doesn't change existing invoices.</span>
+        {{template "field-error" .Errors.default_po}}
+      </div>
+    </div>
+  </section>
+  <div class="actions">
+    <button type="submit">{{if $d.ID}}Save changes{{else}}Add project{{end}}</button>
+    <a href="/clients/{{$d.Client.ID}}">Cancel</a>
+  </div>
+</form>
+{{end}}

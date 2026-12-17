@@ -39,7 +39,7 @@ func (s *server) invoiceView(ctx context.Context, inv store.Invoice) (iv.Invoice
 	if err != nil {
 		return iv.Invoice{}, err
 	}
-	return iv.Build(inv, store.SnapshotOf(st, c, t))
+	return iv.Build(inv, store.SnapshotOf(st, c, inv.ProjectName, t))
 }
 
 // renderPDF draws v with the logo it names. A logo that has gone missing is
@@ -117,7 +117,8 @@ type confirmData struct {
 	View       iv.Invoice
 	NextNumber string // the number it's expected to get
 	Error      string
-	NoCode     bool // the client needs an invoice code first
+	Fix        string // where to fix Error: the client, project or draft
+	FixLabel   string
 }
 
 // nextNumber previews the number inv would get if finalized now.
@@ -130,24 +131,35 @@ func (s *server) nextNumber(ctx context.Context, inv store.Invoice) (string, err
 	if err != nil {
 		return "", err
 	}
-	var seqClient int64
-	code := ""
-	if f.PerClient() {
-		c, err := s.Store.GetClient(ctx, inv.ClientID)
-		if err != nil {
-			return "", err
-		}
-		if c.Code == "" {
-			return "", nil // finalizing will ask for a code
-		}
-		seqClient, code = c.ID, c.Code
-	}
-	seq, err := s.Store.NextSeq(ctx, seqClient, f.Scope(inv.IssueDate))
+	c, err := s.Store.GetClient(ctx, inv.ClientID)
 	if err != nil {
 		return "", err
 	}
-	return f.Format(seq, inv.IssueDate, code), nil
+	if f.PerClient() && c.Code == "" {
+		return "", store.ErrNoClientCode
+	}
+	var p store.Project
+	if f.PerProject() {
+		if inv.ProjectID == 0 {
+			return "", store.ErrNoProject
+		}
+		if p, err = s.Store.GetProject(ctx, inv.ProjectID); err != nil {
+			return "", err
+		}
+		if p.Code == "" {
+			return "", store.ErrNoProjectCode
+		}
+	}
+	seq, err := s.Store.NextSeq(ctx, store.SeqKeyFor(f, c.ID, inv.ProjectID, inv.IssueDate))
+	if err != nil {
+		return "", err
+	}
+	return f.Format(seq, inv.IssueDate, c.Code, p.Code), nil
 }
+
+// numberProblems are the nextNumber errors that mean "fix the client,
+// project or draft first" rather than a failure.
+var numberProblems = []error{store.ErrNoClientCode, store.ErrNoProject, store.ErrNoProjectCode}
 
 func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status int, inv store.Invoice, problem string) {
 	v, err := s.invoiceView(r.Context(), inv)
@@ -156,6 +168,12 @@ func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	next, err := s.nextNumber(r.Context(), inv)
+	var numberErr error
+	for _, p := range numberProblems {
+		if errors.Is(err, p) {
+			numberErr, err = p, nil
+		}
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -166,12 +184,19 @@ func (s *server) renderConfirm(w http.ResponseWriter, r *http.Request, status in
 			problem = store.ErrNoLines.Error()
 		case v.Total < 0:
 			problem = store.ErrNegativeTotal.Error()
-		case next == "":
-			problem = store.ErrNoClientCode.Error()
+		case numberErr != nil:
+			problem = numberErr.Error()
 		}
 	}
-	d := confirmData{Inv: inv, View: v, NextNumber: next, Error: problem,
-		NoCode: problem == store.ErrNoClientCode.Error()}
+	d := confirmData{Inv: inv, View: v, NextNumber: next, Error: problem}
+	switch problem {
+	case store.ErrNoClientCode.Error():
+		d.Fix, d.FixLabel = fmt.Sprintf("/clients/%d/edit", inv.ClientID), "Edit client"
+	case store.ErrNoProjectCode.Error():
+		d.Fix, d.FixLabel = fmt.Sprintf("/projects/%d/edit", inv.ProjectID), "Edit project"
+	default:
+		d.Fix, d.FixLabel = fmt.Sprintf("/invoices/%d/edit", inv.ID), "Edit draft"
+	}
 	s.render(w, r, status, "invoice_confirm", view{Nav: "invoices", Data: d})
 }
 
@@ -205,6 +230,7 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invo
 	case errors.Is(err, store.ErrNotDraft):
 		s.notDraft(w, r, inv.ID)
 	case errors.Is(err, store.ErrNoLines), errors.Is(err, store.ErrNegativeTotal), errors.Is(err, store.ErrNoClientCode),
+		errors.Is(err, store.ErrNoProject), errors.Is(err, store.ErrNoProjectCode),
 		errors.As(err, &taken):
 		s.renderConfirm(w, r, http.StatusUnprocessableEntity, inv, err.Error())
 	default:

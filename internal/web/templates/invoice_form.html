@@ -20,15 +20,31 @@
   <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save draft</button>
   <section class="card">
     <div class="grid-3">
-      <div class="field span-3{{if .Errors.client_id}} has-error{{end}}">
+      <div class="field span-2{{if .Errors.client_id}} has-error{{end}}">
         <label for="client_id">Client</label>
         <select id="client_id" name="client_id">
           {{$cid := .Form.client_id}}
           <option value=""{{if not $cid}} selected{{end}}>Choose a client…</option>
-          {{range $d.Clients}}<option value="{{.ID}}" data-currency="{{.Currency.Code}}" data-symbol="{{.Currency.Symbol}}" data-exponent="{{.Currency.Exponent}}" data-terms="{{.Terms}}"{{if eq (printf "%d" .ID) $cid}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
+          {{range $d.Clients}}<option value="{{.ID}}" data-currency="{{.Currency.Code}}" data-symbol="{{.Currency.Symbol}}" data-exponent="{{.Currency.Exponent}}" data-terms="{{.Terms}}" data-po="{{.DefaultPO}}"{{if eq (printf "%d" .ID) $cid}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
         </select>
         <span class="hint">Currency: <strong id="currency-code">{{$d.Currency.Code}}</strong>, from the client (or your default). <a href="/clients/new">New client</a></span>
         {{template "field-error" .Errors.client_id}}
+      </div>
+      <div class="field{{if .Errors.project_id}} has-error{{end}}">
+        <label for="project_id">Project <span class="muted">(optional)</span></label>
+        <select id="project_id" name="project_id">
+          {{$pid := $d.ProjectID}}
+          <option value=""{{if not $pid}} selected{{end}}>No project</option>
+          {{range $d.Projects}}<option value="{{.ID}}" data-client="{{.ClientID}}" data-po="{{.DefaultPO}}"{{if eq (printf "%d" .ID) $pid}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
+        </select>
+        <span class="hint" id="project-hint">The client's projects. <a href="{{if .Form.client_id}}/clients/{{.Form.client_id}}#projects{{else}}/clients{{end}}">Manage projects</a></span>
+        {{template "field-error" .Errors.project_id}}
+      </div>
+      <div class="field{{if .Errors.po}} has-error{{end}}">
+        <label for="po">PO # <span class="muted">(optional)</span></label>
+        <input type="text" id="po" name="po" value="{{.Form.po}}" maxlength="50" autocomplete="off">
+        <span class="hint">Starts from the project's or client's default. Locked once finalized.</span>
+        {{template "field-error" .Errors.po}}
       </div>
       <div class="field{{if .Errors.issue_date}} has-error{{end}}">
         <label for="issue_date">Issue date</label>

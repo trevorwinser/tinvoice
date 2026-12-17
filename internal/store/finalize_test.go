@@ -80,7 +80,7 @@ func TestFinalizeNumberingPRD(t *testing.T) {
 		t.Errorf("next = %s", n)
 	}
 	// Skip ahead: invoices 004–014 were issued during 2026.
-	if err := db.SetNextSeq(ctx, 0, 2026, 15); err != nil {
+	if err := db.SetNextSeq(ctx, SeqKey{Client: 0, Scope: 2026}, 15); err != nil {
 		t.Fatal(err)
 	}
 	// 2027-01-04: finalize an invoice issued 2026-12-30 → INV-2026-015 (the year comes from the issue date).
@@ -91,7 +91,7 @@ func TestFinalizeNumberingPRD(t *testing.T) {
 	if n := mustFinalize(t, db, dir, issued(t, db, c.ID, "2027-01-05"), at("2027-01-05")); n != "INV-2027-001" {
 		t.Errorf("first 2027 = %s", n)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 2026); n != 16 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 16 {
 		t.Errorf("next 2026 = %d", n)
 	}
 	for _, f := range []string{"INV-2026-001.pdf", "INV-2026-002.pdf", "INV-2026-003.pdf", "INV-2026-015.pdf", "INV-2027-001.pdf"} {
@@ -126,7 +126,7 @@ func TestFinalizeFreezes(t *testing.T) {
 	if inv.Frozen == nil || inv.Frozen.Total != 500580 || len(inv.Frozen.TaxGroups) != 1 || inv.Frozen.TaxGroups[0].Tax != 57330 {
 		t.Errorf("frozen = %+v", inv.Frozen)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 0); n != 2 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 0}); n != 2 {
 		t.Errorf("next = %d", n)
 	}
 
@@ -175,14 +175,14 @@ func TestFinalizeRefusals(t *testing.T) {
 
 	// "Next number" set back to a number already used.
 	mustFinalize(t, db, dir, issued(t, db, c.ID, "2026-03-01"), tInv)
-	db.SetNextSeq(ctx, 0, 2026, 1)
+	db.SetNextSeq(ctx, SeqKey{Client: 0, Scope: 2026}, 1)
 	id := issued(t, db, c.ID, "2026-03-02")
 	_, err := db.Finalize(ctx, id, tInv, dir, fakePDF)
 	var taken ErrNumberTaken
 	if !errors.As(err, &taken) || taken.Number != "INV-2026-001" || !strings.Contains(err.Error(), "Settings") {
 		t.Errorf("taken: %v", err)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 2026); n != 1 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 1 {
 		t.Errorf("a refused finalize moved the sequence to %d", n)
 	}
 }
@@ -206,7 +206,7 @@ func TestFinalizeFailureRollsBack(t *testing.T) {
 	if inv.FinalizedAt != nil || inv.Number != "" || inv.Snapshot != nil {
 		t.Errorf("invoice changed: %+v", inv)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 2026); n != 1 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 1 {
 		t.Errorf("next = %d", n)
 	}
 	if files, _ := os.ReadDir(dir); len(files) != 0 {

@@ -52,11 +52,12 @@
           <tr><td><code>{MM}</code></td><td>The issue date's month, 01–12.</td></tr>
           <tr><td><code>{SEQ}</code> / <code>{SEQ:3}</code></td><td>The running number, plain or padded to 3 digits. Required.</td></tr>
           <tr><td><code>{CLIENT}</code></td><td>The client's code, such as ACME. Each client then has its own count.</td></tr>
+          <tr><td><code>{PROJECT}</code></td><td>The project's code, such as WEB. Needs <code>{CLIENT}</code> too, e.g. <code>{CLIENT}-{PROJECT}-{SEQ}</code> gives <code>ACME-WEB-1</code>. Each project then has its own count, set on the project's edit page, and every invoice needs a project to be finalized.</td></tr>
         </tbody>
       </table>
       <p>Moving from another tool? Set <strong>Next number</strong> to carry on your existing sequence. tinvoice warns you if it is lower than a number already used.</p>
       <h3>Email templates</h3>
-      <p>The subject and message can use these placeholders: <code>{{"{{"}}.Number}}</code>, <code>{{"{{"}}.ClientName}}</code>, <code>{{"{{"}}.ContactName}}</code> (the client's name if there is no contact), <code>{{"{{"}}.Total}}</code>, <code>{{"{{"}}.Balance}}</code>, <code>{{"{{"}}.DueDate}}</code>, <code>{{"{{"}}.IssueDate}}</code> and <code>{{"{{"}}.BusinessName}}</code>.</p>
+      <p>The subject and message can use these placeholders: <code>{{"{{"}}.Number}}</code>, <code>{{"{{"}}.PO}}</code> (the PO #), <code>{{"{{"}}.Project}}</code> (the project's name), <code>{{"{{"}}.ClientName}}</code>, <code>{{"{{"}}.ContactName}}</code> (the client's name if there is no contact), <code>{{"{{"}}.Total}}</code>, <code>{{"{{"}}.Balance}}</code>, <code>{{"{{"}}.DueDate}}</code>, <code>{{"{{"}}.IssueDate}}</code> and <code>{{"{{"}}.BusinessName}}</code>.</p>
     </section>
 
     <section class="card" id="clients">
@@ -65,6 +66,8 @@
       <ul>
         <li><strong>Currency and payment terms</strong> can be set per client; otherwise your defaults apply.</li>
         <li><strong>Client code</strong> (2–10 letters or digits) is needed only when your number format uses <code>{CLIENT}</code>. It can't change once the client has a finalized invoice.</li>
+        <li><strong>Default PO #</strong> (optional): new invoices for the client start with it, and you can change it on each draft. Changing the default later doesn't change existing invoices.</li>
+        <li><strong>Projects</strong> group a client's work. Add them on the client page under <em>Projects</em>. A project has a name, an optional code (for <code>{PROJECT}</code> in invoice numbers; locked once on a finalized invoice) and an optional default PO #, which new invoices for the project use instead of the client's. Archive a project when the work ends; its invoices stay.</li>
         <li><strong>The client page</strong> lists all of the client's invoices and what they still owe.</li>
         <li><strong>Archiving</strong> hides a client you no longer work with; their invoices stay. Tick <em>Show archived</em> to see them again.</li>
         <li><strong>Search</strong> matches the name, contact or email address.</li>
@@ -75,7 +78,7 @@
       <h2>Writing an invoice</h2>
       <p>Click <strong>New invoice</strong>, choose the client and add lines. The invoice is a <strong>draft</strong> until you finalize it: you can save it, come back and change it as often as you like.</p>
       <ol>
-        <li><strong>Client and dates.</strong> The issue date defaults to today. Leave the due date empty to work it out from the payment terms.</li>
+        <li><strong>Client, project, PO # and dates.</strong> The project is optional; only the client's projects are offered. The PO # starts from the project's default, or else the client's, and you can change it. Once the invoice is finalized the PO # is locked, like everything else: a wrong PO means void and reissue. The issue date defaults to today. Leave the due date empty to work it out from the payment terms.</li>
         <li><strong>Lines.</strong> Each line is either <em>Qty × rate</em> (for example 7.5 hrs × $120.00) or <em>Fixed</em> (a description and an amount). Each line has its own tax rate. Use <strong>Add line</strong>, the ↑ ↓ arrows to reorder and ✕ to remove.</li>
         <li><strong>Discount</strong> (optional): a percentage or a fixed amount. It is taken off before tax and shared across the lines in proportion to their amounts.</li>
         <li><strong>Notes and terms</strong> (optional) are printed on the invoice.</li>
@@ -148,7 +151,7 @@
     <section class="card" id="overview">
       <h2>Dashboard and invoice list</h2>
       <p>The <a href="/">Dashboard</a> shows four totals in your default currency: <strong>outstanding</strong>, <strong>overdue</strong>, <strong>paid in the last 30 days</strong> and <strong>paid this year</strong>. Amounts in other currencies are listed separately, never converted. Below are the overdue invoices and the 10 most recent events (finalized, sent, payments).</p>
-      <p>The <a href="/invoices">Invoices</a> list can be filtered by status, client and issue date range, searched by number or client name, and sorted. Filters apply as soon as you change them, and the page address keeps them, so a filtered list can be bookmarked.</p>
+      <p>The <a href="/invoices">Invoices</a> list shows each invoice's PO # and project. It can be filtered by status, client, project, PO # and issue date range, searched by number, client, project or PO #, and sorted. Filters apply as soon as you change them, and the page address keeps them, so a filtered list can be bookmarked.</p>
     </section>
 
     <section class="card" id="export">

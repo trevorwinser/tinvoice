@@ -50,6 +50,7 @@ func TestInvoicesPRD(t *testing.T) {
 			Frozen: &invoice.Totals{Subtotal: 100000, Total: 100000}}, Status: invoice.StatusPaid},
 		{Invoice: store.Invoice{ClientName: "Draft Co", Currency: "USD", IssueDate: day_("2026-03-05")}, Status: invoice.StatusDraft},
 		{Invoice: store.Invoice{Number: "INV-2026-004", ClientName: "Lakeside Clinic", Currency: "USD",
+			PONumber: "PO-4471", ProjectName: "=Clinic, phase 2",
 			IssueDate: day_("2026-03-10"), DueDate: day_("2026-04-09"), SentAt: at("2026-03-10T15:00:00Z"),
 			Frozen: &invoice.Totals{Subtotal: 492500, Discount: 49250, Tax: 57330, Total: 500580}}, Status: invoice.StatusSent},
 	}

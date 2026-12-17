@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/trevorwinser/tinvoice/internal/date"
+	"github.com/trevorwinser/tinvoice/internal/invoice"
 )
 
 // Settings is the single settings row: business profile, invoice defaults
@@ -96,27 +99,60 @@ WHERE id = 1`,
 	return err
 }
 
-// NextSeq is the next sequence value for a numbering scope (design §5.3):
-// 1 when nothing has been issued in it yet.
-// clientID is 0 for the shared sequence, or the client's ID when the format
-// has {CLIENT}.
-func (db *DB) NextSeq(ctx context.Context, clientID int64, scope int) (int64, error) {
+// SeqKey names one numbering sequence (design §5.3): a scope (the issue
+// year, or 0 for a format without a year), per client when the format has
+// {CLIENT} and per project when it has {PROJECT}. Client and Project are 0
+// when the format doesn't count per client or per project.
+type SeqKey struct {
+	Client  int64
+	Project int64
+	Scope   int
+}
+
+// SeqKeyFor is the sequence an invoice for clientID / projectID issued on
+// issue counts in, under format f.
+func SeqKeyFor(f invoice.NumberFormat, clientID, projectID int64, issue date.Date) SeqKey {
+	k := SeqKey{Scope: f.Scope(issue)}
+	if f.PerClient() {
+		k.Client = clientID
+	}
+	if f.PerProject() {
+		k.Project = projectID
+	}
+	return k
+}
+
+// NextSeq is the next sequence value for k: 1 when nothing has been issued
+// in it yet.
+func (db *DB) NextSeq(ctx context.Context, k SeqKey) (int64, error) {
+	return nextSeq(ctx, db.R, k)
+}
+
+func nextSeq(ctx context.Context, q querier, k SeqKey) (int64, error) {
 	var n int64
-	err := db.R.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE client_id = ? AND scope = ?",
-		clientID, scope).Scan(&n)
+	err := q.QueryRowContext(ctx, "SELECT next_seq FROM number_sequences WHERE client_id = ? AND project_id = ? AND scope = ?",
+		k.Client, k.Project, k.Scope).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 1, nil
 	}
 	return n, err
 }
 
-// SetNextSeq sets the "next number" for a scope (PRD S3).
-func (db *DB) SetNextSeq(ctx context.Context, clientID int64, scope int, next int64) error {
+// SetNextSeq sets the "next number" for a sequence (PRD S3).
+func (db *DB) SetNextSeq(ctx context.Context, k SeqKey, next int64) error {
 	if next < 1 {
 		return errors.New("the next number must be 1 or more")
 	}
-	_, err := db.W.ExecContext(ctx, `INSERT INTO number_sequences (client_id, scope, next_seq) VALUES (?, ?, ?)
-ON CONFLICT (client_id, scope) DO UPDATE SET next_seq = excluded.next_seq`, clientID, scope, next)
+	return setNextSeq(ctx, db.W, k, next)
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func setNextSeq(ctx context.Context, x execer, k SeqKey, next int64) error {
+	_, err := x.ExecContext(ctx, `INSERT INTO number_sequences (client_id, project_id, scope, next_seq) VALUES (?, ?, ?, ?)
+ON CONFLICT (client_id, project_id, scope) DO UPDATE SET next_seq = excluded.next_seq`, k.Client, k.Project, k.Scope, next)
 	return err
 }
 

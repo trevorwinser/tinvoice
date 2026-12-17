@@ -4,6 +4,7 @@
 //   - add, remove and reorder lines
 //   - live totals with the server's rounding (calc.js)
 //   - the currency and due date follow the chosen client
+//   - the project list and PO # follow the chosen client and project
 //   - leaving the page with unsaved changes asks for confirmation
 // and, further down, the send checklist, the list filters and the
 // unsaved-changes prompt on the Settings pages.
@@ -116,6 +117,39 @@
   }
   client.addEventListener("change", followClient);
   issue.addEventListener("input", followClient);
+
+  // ---------- client → projects and PO # ----------
+
+  // Only the chosen client's projects are offered. The PO # follows the
+  // project's default, else the client's, until it's edited by hand.
+  const project = form.querySelector("#project_id");
+  const po = form.querySelector("#po");
+  const expectedPO = () => {
+    const p = project && project.options[project.selectedIndex];
+    if (p && p.value && p.dataset.po) return p.dataset.po;
+    const c = selected();
+    return (c && c.dataset.po) || "";
+  };
+  let poTouched = po && po.value !== expectedPO();
+  if (po) po.addEventListener("input", () => { poTouched = true; });
+
+  function filterProjects() {
+    if (!project) return;
+    [...project.options].forEach(o => {
+      if (!o.value) return;
+      const mine = o.dataset.client === client.value;
+      o.hidden = !mine;
+      o.disabled = !mine;
+    });
+    const cur = project.options[project.selectedIndex];
+    if (cur && cur.value && cur.disabled) project.value = "";
+  }
+  function followDefaults() {
+    if (po && !poTouched) po.value = expectedPO();
+  }
+  client.addEventListener("change", () => { filterProjects(); followDefaults(); });
+  if (project) project.addEventListener("change", followDefaults);
+  filterProjects();
 
   // ---------- live totals ----------
 

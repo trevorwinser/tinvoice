@@ -20,7 +20,7 @@ const bom = "\uFEFF"
 // InvoiceHeader and PaymentHeader are the column names.
 var (
 	InvoiceHeader = []string{"number", "status", "client", "issue_date", "due_date", "sent_date", "currency",
-		"subtotal", "discount", "tax", "total", "paid", "balance", "voided_date", "void_reason"}
+		"subtotal", "discount", "tax", "total", "paid", "balance", "voided_date", "void_reason", "po_number", "project"}
 	PaymentHeader = []string{"invoice_number", "client", "paid_on", "amount", "currency", "method", "note"}
 )
 
@@ -42,7 +42,7 @@ func Invoices(w io.Writer, rows []store.InvoiceRow, loc *time.Location) error {
 			day(r.SentAt, loc), r.Currency,
 			amount(t.Subtotal, cur), amount(t.Discount, cur), amount(t.Tax, cur), amount(t.Total, cur),
 			amount(r.Paid, cur), amount(t.Total-r.Paid, cur),
-			day(r.VoidedAt, loc), text(r.VoidReason),
+			day(r.VoidedAt, loc), text(r.VoidReason), text(r.PONumber), text(r.ProjectName),
 		}
 		if err := cw.Write(rec); err != nil {
 			return err
