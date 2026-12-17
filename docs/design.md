@@ -139,21 +139,36 @@ CREATE TABLE clients (
   notes           TEXT NOT NULL DEFAULT '',
   currency        TEXT,                                -- NULL = use default
   terms_days      INTEGER,                             -- NULL = use default
+  default_po      TEXT NOT NULL DEFAULT '',            -- new invoices start with it (migration 0005)
   archived_at     TEXT,
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );
 
-CREATE TABLE number_sequences (                        -- one row per (client, year); migration 0002 added client_id
-  client_id INTEGER NOT NULL DEFAULT 0,                -- 0 = the shared sequence; a client's ID with {CLIENT}
-  scope     INTEGER NOT NULL,                          -- issue year, or 0 if the format has no year
-  next_seq  INTEGER NOT NULL,
-  PRIMARY KEY (client_id, scope)
+CREATE TABLE projects (                                -- migration 0005
+  id          INTEGER PRIMARY KEY,
+  client_id   INTEGER NOT NULL REFERENCES clients(id),
+  name        TEXT NOT NULL,                           -- unique per client (NOCASE)
+  code        TEXT,                                    -- for {PROJECT}; unique per client; locked once issued
+  default_po  TEXT NOT NULL DEFAULT '',                -- wins over the client's when set
+  archived_at TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE number_sequences (                        -- one row per (client, project, year)
+  client_id  INTEGER NOT NULL DEFAULT 0,               -- 0 = the shared sequence; a client's ID with {CLIENT}
+  project_id INTEGER NOT NULL DEFAULT 0,               -- 0 unless the format has {PROJECT} (migration 0005)
+  scope      INTEGER NOT NULL,                         -- issue year, or 0 if the format has no year
+  next_seq   INTEGER NOT NULL,
+  PRIMARY KEY (client_id, project_id, scope)
 );
 
 CREATE TABLE invoices (
   id               INTEGER PRIMARY KEY,
   client_id        INTEGER NOT NULL REFERENCES clients(id),
+  project_id       INTEGER REFERENCES projects(id),    -- NULL = none; same client (checked on save)
+  po_number        TEXT NOT NULL DEFAULT '',           -- copied from the defaults, editable on drafts
   number           TEXT UNIQUE,                        -- NULL while draft
   currency         TEXT NOT NULL,
   issue_date       TEXT NOT NULL,                      -- YYYY-MM-DD
@@ -278,6 +293,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 - The format uses the tokens `{YYYY}`, `{YY}`, `{MM}`, `{SEQ}` and `{SEQ:n}` (zero-padded to at least n digits, 1–9). It must contain `{SEQ}` exactly once. Other characters are limited to letters, digits, `-`, `_` and `.`, because the number is also the PDF's file name; the format is at most 40 characters.
 - **Scope:** if the format contains `{YYYY}` or `{YY}`, the sequence restarts every year (`scope` = issue-date year). Otherwise there's one running sequence (`scope = 0`).
 - **Per-client numbers:** `{CLIENT}` puts the client's code into the number (e.g. `{CLIENT}-{YYYY}-{SEQ:3}` → `ACME-2026-001`), and each client then has its own sequence (`client_id` = the client's ID; otherwise 0). Codes are 2–10 letters or digits, stored uppercase and unique, so numbers can't collide between clients. With `{CLIENT}` in the format a client needs a code to be saved, and an invoice for a client without one can't be finalized (the confirmation page links to the client). A code is locked once the client has a finalized invoice, so issued numbers keep their meaning and a freed code can't be reused into a clash.
+- **Per-project numbers:** `{PROJECT}` puts the project's code into the number (e.g. `{CLIENT}-{PROJECT}-{SEQ}` → `ACME-WEB-1`), and each project then has its own sequence (`project_id` = the project's ID). It requires `{CLIENT}`, because project codes are unique only within a client. An invoice without a project, or whose project has no code, can't be finalized; the confirmation page links to the draft or the project. Project codes lock like client codes. The project's name is frozen in the snapshot at finalize; the PO # is an invoice column, so it is fixed once the invoice is.
 - Finalizing runs in a single `BEGIN IMMEDIATE` transaction: read `next_seq` for the scope (default 1), format the number, write the invoice, then increment. The `UNIQUE(number)` constraint is a last line of defense.
 - Finalizing is refused for a draft with no lines or a total below zero. If the next number is already on an invoice (only possible after lowering "Next number"), it's refused with a message pointing to Settings → Invoicing, and nothing changes.
 - The PDF is rendered and written inside the transaction. If either fails, the transaction rolls back: the invoice stays a draft and the number stays unused. If the commit itself fails after the file is written, the file is removed.

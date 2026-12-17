@@ -38,10 +38,10 @@ func TestPerClientNumbering(t *testing.T) {
 			t.Errorf("number %d = %s, want %s", i, got[i], want[i])
 		}
 	}
-	if n, _ := db.NextSeq(ctx, acme.ID, 2026); n != 3 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: acme.ID, Scope: 2026}); n != 3 {
 		t.Errorf("acme next = %d", n)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 2026); n != 1 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 1 {
 		t.Errorf("shared sequence moved to %d", n)
 	}
 
@@ -52,7 +52,7 @@ func TestPerClientNumbering(t *testing.T) {
 	}
 
 	// A per-client next number.
-	db.SetNextSeq(ctx, beta.ID, 2026, 40)
+	db.SetNextSeq(ctx, SeqKey{Client: beta.ID, Scope: 2026}, 40)
 	if n := mustFinalize(t, db, dir, issued(t, db, beta.ID, "2026-04-01"), tInv); n != "BETA-2026-040" {
 		t.Errorf("beta after next = %s", n)
 	}
@@ -109,7 +109,7 @@ func TestMigration2KeepsSequences(t *testing.T) {
 		t.Fatal(err)
 	}
 	for scope, want := range map[int]int64{2026: 8, 0: 3, 2027: 1} {
-		if n, err := db.NextSeq(ctx, 0, scope); err != nil || n != want {
+		if n, err := db.NextSeq(ctx, SeqKey{Client: 0, Scope: scope}); err != nil || n != want {
 			t.Errorf("scope %d: %d %v, want %d", scope, n, err, want)
 		}
 	}
@@ -126,12 +126,12 @@ func TestMigration3SeedsUnits(t *testing.T) {
 	if _, err := Migrate(ctx, db.W, old, MigrateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	c, err := db.CreateClient(ctx, Client{Name: "Lake"}, time.Now())
-	if err != nil {
+	// Raw SQL: CreateClient knows today's columns, not 0002's.
+	if _, err := db.W.ExecContext(ctx, `INSERT INTO clients (id, name, created_at, updated_at) VALUES (1, 'Lake', '', '')`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.W.ExecContext(ctx, `INSERT INTO invoices (client_id, currency, issue_date, due_date, created_at, updated_at)
-VALUES (?, 'USD', '2026-01-01', '2026-01-31', '', '')`, c.ID)
+	_, err := db.W.ExecContext(ctx, `INSERT INTO invoices (client_id, currency, issue_date, due_date, created_at, updated_at)
+VALUES (1, 'USD', '2026-01-01', '2026-01-31', '', '')`)
 	if err != nil {
 		t.Fatal(err)
 	}

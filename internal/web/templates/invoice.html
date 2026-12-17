@@ -37,6 +37,8 @@
       {{with $v.Client.Contact}}<br>{{.}}{{end}}
       {{with $v.Client.Address}}<br><span class="pre-line">{{.}}</span>{{end}}
     </dd>
+    {{with $v.Project}}<dt>Project</dt><dd><a href="/invoices?project={{$inv.ProjectID}}">{{.}}</a></dd>{{end}}
+    {{with $v.PO}}<dt>PO #</dt><dd>{{.}}</dd>{{end}}
     <dt>Issued</dt><dd>{{$v.IssueDate}}</dd>
     <dt>Due</dt><dd>{{$v.DueDate}}</dd>
     <dt>Currency</dt><dd>{{$cur.Code}}</dd>

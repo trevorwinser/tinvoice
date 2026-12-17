@@ -6,6 +6,7 @@
   <h1>{{$c.Name}}{{if $c.Archived}} <span class="badge muted-badge">archived</span>{{end}}</h1>
   <div class="actions tight">
     <a class="button secondary" href="/clients/{{$c.ID}}/edit">Edit</a>
+    {{if not $c.Archived}}<a class="button secondary" href="/clients/{{$c.ID}}/projects/new">New project</a>{{end}}
     <form method="post" action="/clients/{{$c.ID}}/archive" class="inline">
       {{if $c.Archived}}
         <input type="hidden" name="archived" value="0">
@@ -27,11 +28,42 @@
     <dt>Email</dt><dd>{{range $i, $e := $c.Emails}}{{if $i}}<br>{{end}}<a href="mailto:{{$e}}">{{$e}}</a>{{else}}<span class="muted">— add one before sending invoices</span>{{end}}</dd>
     <dt>Billing address</dt><dd class="pre-line">{{with $c.BillingAddress}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
     <dt>Tax / VAT ID</dt><dd>{{with $c.TaxID}}{{.}}{{else}}<span class="muted">—</span>{{end}}</dd>
+    {{with $c.DefaultPO}}<dt>Default PO #</dt><dd>{{.}}</dd>{{end}}
     <dt>Currency</dt><dd>{{.Data.Currency}}</dd>
     <dt>Terms</dt><dd>{{.Data.Terms}}</dd>
     {{with $c.Notes}}<dt>Notes</dt><dd class="pre-line">{{.}}</dd>{{end}}
   </dl>
 </section>
+
+<div class="section-header" id="projects">
+  <h2>Projects</h2>
+  {{if not $c.Archived}}<a class="button secondary" href="/clients/{{$c.ID}}/projects/new">New project</a>{{end}}
+</div>
+<div class="card flush">
+{{if .Data.Projects}}
+  <table class="stack">
+    <thead><tr><th>Project</th><th>Code</th><th>Default PO #</th><th></th></tr></thead>
+    <tbody>
+    {{range .Data.Projects}}
+    <tr>
+      <td data-label="Project"><a href="/invoices?project={{.ID}}">{{.Name}}</a>{{if .Archived}} <span class="badge muted-badge">archived</span>{{end}}</td>
+      <td data-label="Code" class="mono">{{with .Code}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td data-label="Default PO #">{{with .DefaultPO}}{{.}}{{else}}<span class="muted">client's{{with $c.DefaultPO}} ({{.}}){{end}}</span>{{end}}</td>
+      <td class="row-actions">
+        <a href="/projects/{{.ID}}/edit">Edit</a>
+        <form method="post" action="/projects/{{.ID}}/archive" class="inline">
+          <input type="hidden" name="archived" value="{{if .Archived}}0{{else}}1{{end}}">
+          <button type="submit" class="link">{{if .Archived}}Restore{{else}}Archive{{end}}</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+{{else}}
+  <p class="empty">No projects. Add one to group this client's invoices{{if not $c.Archived}} — <a href="/clients/{{$c.ID}}/projects/new">new project</a>{{end}}.</p>
+{{end}}
+</div>
 
 <div class="section-header">
   <h2>Invoices</h2>
@@ -43,7 +75,7 @@
 <div class="card flush">
 {{if .Data.Invoices}}
   <table class="stack">
-    <thead><tr><th>Number</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <thead><tr><th>Number</th><th>Client</th><th>PO #</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
     <tbody>{{range .Data.Invoices}}{{template "invoice-row" .}}{{end}}</tbody>
   </table>
 {{else}}

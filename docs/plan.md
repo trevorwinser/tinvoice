@@ -185,7 +185,7 @@ From the client's answers on #20 and #21.
 
 | # | Task | Done when |
 |---|---|---|
-| 12.1 | Migration: `clients.default_po`; `projects` (id, client_id, name, code, default_po?, archived_at, timestamps); `invoices.po_number`, `invoices.project_id`. | Migration tests from 1.0 data. |
+| 12.1 | Migration: `clients.default_po`; `projects` (id, client_id, name, code, default_po, archived_at, timestamps); `invoices.po_number`, `invoices.project_id`. A project's default PO, when set, overrides the client's. | Migration tests from 1.0 data. |
 | 12.2 | PO #: a new invoice copies the client's default PO; editable on a draft; frozen at finalize (snapshot). Changing a default affects only invoices created later. Duplicate takes the current default. | Store + web tests. |
 | 12.3 | Projects: create/edit/archive on the client's page; pick one on the invoice form (filtered to the client). | Web tests. |
 | 12.4 | `{PROJECT}` number token: the project's code. Each distinct client/project prefix counts on its own; an invoice without a project can't be finalized while the format uses `{PROJECT}` (same rule as `{CLIENT}`); a code is locked once it's on an issued invoice. | `internal/invoice` number tests. |

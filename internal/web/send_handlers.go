@@ -34,7 +34,7 @@ func invoiceEmailData(inv store.Invoice, v iv.Invoice) gmail.Data {
 		contact = v.Client.Name
 	}
 	return gmail.Data{
-		Number: inv.Number, ClientName: v.Client.Name, ContactName: contact,
+		Number: inv.Number, PO: v.PO, Project: v.Project, ClientName: v.Client.Name, ContactName: contact,
 		Total: money.Format(v.Total, v.Currency), Balance: money.Format(v.Total-inv.Paid, v.Currency),
 		DueDate: v.DueDate, IssueDate: v.IssueDate, BusinessName: v.Business.Name,
 	}

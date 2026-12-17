@@ -18,6 +18,8 @@ type Invoice struct {
 	IssueDate string
 	DueDate   string
 	Currency  money.Currency
+	PO        string // PO #; "" for none
+	Project   string // project name; "" for none
 
 	Business            store.Party
 	Client              store.Party
@@ -81,6 +83,7 @@ func Build(inv store.Invoice, live store.Snapshot) (Invoice, error) {
 	v := Invoice{
 		Draft: inv.FinalizedAt == nil, Number: inv.Number,
 		IssueDate: inv.IssueDate.String(), DueDate: inv.DueDate.String(), Currency: cur,
+		PO: inv.PONumber, Project: snap.Project,
 		Business: snap.Business, Client: snap.Client, Logo: snap.Logo,
 		PaymentInstructions: snap.PaymentInstructions, Footer: snap.Footer,
 		Notes: inv.Notes, Terms: inv.Terms,

@@ -49,22 +49,22 @@ func TestSettingsRoundTrip(t *testing.T) {
 func TestNextSeq(t *testing.T) {
 	db := migrated(t)
 	ctx := context.Background()
-	if n, err := db.NextSeq(ctx, 0, 2026); err != nil || n != 1 {
+	if n, err := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); err != nil || n != 1 {
 		t.Fatalf("default: %d %v", n, err)
 	}
-	if err := db.SetNextSeq(ctx, 0, 2026, 15); err != nil {
+	if err := db.SetNextSeq(ctx, SeqKey{Client: 0, Scope: 2026}, 15); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetNextSeq(ctx, 0, 2026, 20); err != nil {
+	if err := db.SetNextSeq(ctx, SeqKey{Client: 0, Scope: 2026}, 20); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 2026); n != 20 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 20 {
 		t.Errorf("got %d", n)
 	}
-	if n, _ := db.NextSeq(ctx, 0, 2027); n != 1 {
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2027}); n != 1 {
 		t.Errorf("other scope: %d", n)
 	}
-	if err := db.SetNextSeq(ctx, 0, 2026, 0); err == nil {
+	if err := db.SetNextSeq(ctx, SeqKey{Client: 0, Scope: 2026}, 0); err == nil {
 		t.Error("0 accepted")
 	}
 	if used, err := db.InvoiceNumberUsed(ctx, "INV-2026-001"); err != nil || used {

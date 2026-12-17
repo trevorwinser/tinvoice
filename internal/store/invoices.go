@@ -39,6 +39,8 @@ func (l Line) calc() invoice.Line {
 // Draft is what a draft form saves.
 type Draft struct {
 	ClientID  int64
+	ProjectID int64  // 0 for none; must belong to the client
+	PONumber  string // as printed; starts from the client's or project's default
 	Currency  string
 	IssueDate date.Date
 	DueDate   date.Date
@@ -53,6 +55,9 @@ type Invoice struct {
 	ID          int64
 	ClientID    int64
 	ClientName  string
+	ProjectID   int64  // 0 for none
+	ProjectName string // as issued once finalized; the current name for drafts
+	PONumber    string
 	Number      string // "" while draft
 	Currency    string
 	IssueDate   date.Date
@@ -135,11 +140,14 @@ func (db *DB) CreateDraft(ctx context.Context, d Draft, now time.Time) (int64, e
 		return 0, err
 	}
 	defer tx.Rollback()
+	if err := checkProject(ctx, tx, d); err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO invoices
-  (client_id, currency, issue_date, due_date, discount_kind, discount_value, notes, terms, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.ClientID, d.Currency, d.IssueDate.String(), d.DueDate.String(), string(d.Discount.Kind), d.Discount.Value,
-		d.Notes, d.Terms, ts(now), ts(now))
+  (client_id, project_id, po_number, currency, issue_date, due_date, discount_kind, discount_value, notes, terms, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.ClientID, nullID(d.ProjectID), d.PONumber, d.Currency, d.IssueDate.String(), d.DueDate.String(),
+		string(d.Discount.Kind), d.Discount.Value, d.Notes, d.Terms, ts(now), ts(now))
 	if err != nil {
 		return 0, fmt.Errorf("create draft: %w", err)
 	}
@@ -160,12 +168,15 @@ func (db *DB) UpdateDraft(ctx context.Context, id int64, d Draft, now time.Time)
 		return err
 	}
 	defer tx.Rollback()
+	if err := checkProject(ctx, tx, d); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE invoices SET
-  client_id = ?, currency = ?, issue_date = ?, due_date = ?, discount_kind = ?, discount_value = ?,
-  notes = ?, terms = ?, updated_at = ?
+  client_id = ?, project_id = ?, po_number = ?, currency = ?, issue_date = ?, due_date = ?,
+  discount_kind = ?, discount_value = ?, notes = ?, terms = ?, updated_at = ?
 WHERE id = ? AND finalized_at IS NULL`,
-		d.ClientID, d.Currency, d.IssueDate.String(), d.DueDate.String(), string(d.Discount.Kind), d.Discount.Value,
-		d.Notes, d.Terms, ts(now), id)
+		d.ClientID, nullID(d.ProjectID), d.PONumber, d.Currency, d.IssueDate.String(), d.DueDate.String(),
+		string(d.Discount.Kind), d.Discount.Value, d.Notes, d.Terms, ts(now), id)
 	if err != nil {
 		return fmt.Errorf("update draft: %w", err)
 	}
@@ -197,6 +208,26 @@ func (db *DB) DeleteDraft(ctx context.Context, id int64) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// checkProject makes sure a draft's project belongs to its client.
+func checkProject(ctx context.Context, tx *sql.Tx, d Draft) error {
+	if d.ProjectID == 0 {
+		return nil
+	}
+	var owner int64
+	err := tx.QueryRowContext(ctx, "SELECT client_id FROM projects WHERE id = ?", d.ProjectID).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && owner != d.ClientID {
+		return ErrProjectMismatch
+	}
+	return err
+}
+
+func nullID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
 }
 
 // draftChanged turns "no row matched" into ErrNotFound or ErrNotDraft.
@@ -249,7 +280,8 @@ const statusSQL = `CASE
 // invoiceSelect is every invoice with its client name, amount paid and
 // status, as a subquery to filter on.
 const invoiceSelect = `SELECT * FROM (
-  SELECT i.id, i.client_id, c.name AS client_name, i.number, i.currency, i.issue_date, i.due_date,
+  SELECT i.id, i.client_id, c.name AS client_name, coalesce(i.project_id, 0) AS project_id,
+    coalesce(p.name, '') AS project_name, i.po_number, i.number, i.currency, i.issue_date, i.due_date,
     i.discount_kind, i.discount_value, i.notes, i.terms,
     i.subtotal_minor, i.discount_minor, i.tax_minor, i.total_minor,
     i.finalized_at, i.sent_at, i.voided_at, i.void_reason, i.sent_method, i.snapshot_json, i.pdf_path,
@@ -258,6 +290,7 @@ const invoiceSelect = `SELECT * FROM (
   FROM (SELECT inv.*, (SELECT coalesce(sum(p.amount_minor), 0) FROM payments p WHERE p.invoice_id = inv.id) AS paid
         FROM invoices inv) i
   JOIN clients c ON c.id = i.client_id
+  LEFT JOIN projects p ON p.id = i.project_id
 ) inv`
 
 func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
@@ -267,7 +300,8 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 	var sub, disc, tax, total sql.NullInt64
 	var fin, sent, void, method, snap, pdfPath, downloaded, composed, sentTo, subject sql.NullString
 	var paid int64
-	err := row.Scan(&inv.ID, &inv.ClientID, &inv.ClientName, &number, &inv.Currency, &issue, &due,
+	err := row.Scan(&inv.ID, &inv.ClientID, &inv.ClientName, &inv.ProjectID, &inv.ProjectName, &inv.PONumber,
+		&number, &inv.Currency, &issue, &due,
 		&kind, &inv.Discount.Value, &inv.Notes, &inv.Terms, &sub, &disc, &tax, &total,
 		&fin, &sent, &void, &inv.VoidReason, &method, &snap, &pdfPath,
 		&downloaded, &composed, &sentTo, &subject, &created, &updated, &paid, &status)
@@ -301,6 +335,9 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 		}
 		if inv.Frozen != nil {
 			inv.Frozen.TaxGroups = inv.Snapshot.TaxGroups
+		}
+		if inv.ProjectID != 0 && inv.Snapshot.Project != "" {
+			inv.ProjectName = inv.Snapshot.Project // as issued
 		}
 	}
 	for _, p := range []struct {
@@ -427,11 +464,13 @@ const (
 
 // InvoiceFilter narrows ListInvoices (PRD D2/I8). Zero values mean "any".
 type InvoiceFilter struct {
-	Status   string // an invoice.Status, FilterUnpaid or FilterOverdue
-	ClientID int64
-	From, To date.Date // issue date range, inclusive
-	Q        string    // number or client name
-	Sort     string    // see InvoiceSorts
+	Status    string // an invoice.Status, FilterUnpaid or FilterOverdue
+	ClientID  int64
+	ProjectID int64
+	PO        string    // PO # contains this, case-insensitively
+	From, To  date.Date // issue date range, inclusive
+	Q         string    // number, client, project or PO #
+	Sort      string    // see InvoiceSorts
 }
 
 // InvoiceSorts are the list orders, the first being the default.
@@ -475,6 +514,14 @@ func (db *DB) ListInvoices(ctx context.Context, f InvoiceFilter, today date.Date
 		q += " AND client_id = ?"
 		args = append(args, f.ClientID)
 	}
+	if f.ProjectID != 0 {
+		q += " AND project_id = ?"
+		args = append(args, f.ProjectID)
+	}
+	if po := strings.TrimSpace(f.PO); po != "" {
+		q += ` AND po_number LIKE ? ESCAPE '\'`
+		args = append(args, "%"+escapeLike(po)+"%")
+	}
 	if !f.From.IsZero() {
 		q += " AND issue_date >= ?"
 		args = append(args, f.From.String())
@@ -485,8 +532,8 @@ func (db *DB) ListInvoices(ctx context.Context, f InvoiceFilter, today date.Date
 	}
 	if term := strings.TrimSpace(f.Q); term != "" {
 		like := "%" + escapeLike(term) + "%"
-		q += ` AND (number LIKE ? ESCAPE '\' OR client_name LIKE ? ESCAPE '\')`
-		args = append(args, like, like)
+		q += ` AND (number LIKE ? ESCAPE '\' OR client_name LIKE ? ESCAPE '\' OR project_name LIKE ? ESCAPE '\' OR po_number LIKE ? ESCAPE '\')`
+		args = append(args, like, like, like, like)
 	}
 	order := InvoiceSorts[0].SQL
 	for _, s := range InvoiceSorts {

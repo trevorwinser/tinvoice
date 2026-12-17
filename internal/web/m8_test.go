@@ -187,7 +187,7 @@ func TestClientCodesAndNumbers(t *testing.T) {
 	form := clientValues("Thin Ice Management", "TIM")
 	form.Set("next_seq", "7")
 	expect(t, b.post(edit, form), 303, edit+"?done=saved")
-	if n, _ := e.db.NextSeq(ctx, tim, 2026); n != 7 {
+	if n, _ := e.db.NextSeq(ctx, store.SeqKey{Client: tim, Scope: 2026}); n != 7 {
 		t.Errorf("next = %d", n)
 	}
 

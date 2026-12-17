@@ -52,7 +52,8 @@
 {{define "invoice-row"}}
 <tr>
   <td data-label="Number"><a href="/invoices/{{.ID}}">{{with .Number}}<span class="mono">{{.}}</span>{{else}}Draft{{end}}</a></td>
-  <td data-label="Client">{{.ClientName}}</td>
+  <td data-label="Client">{{.ClientName}}{{with .ProjectName}}<br><span class="muted small">{{.}}</span>{{end}}</td>
+  <td data-label="PO #">{{with .PONumber}}{{.}}{{else}}<span class="muted">—</span>{{end}}</td>
   <td data-label="Issued">{{.IssueDate}}</td>
   <td data-label="Due">{{.DueDate}}</td>
   <td class="num" data-label="Total">{{amountIn .Total .Currency}}</td>

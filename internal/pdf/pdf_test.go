@@ -101,6 +101,11 @@ func TestRender(t *testing.T) {
 			rateLine("Development", "32.5 hrs", 11000, 357500),
 			rateLine("Hosting setup", "1 items", 25000, 25000)), true, 1},
 		{"60-lines", sample(false, many...), false, 4},
+		{"po-project", func() view.Invoice {
+			v := sample(false, fixedLine("Security audit, phase 2", 1200000))
+			v.PO, v.Project = "PO-2026-4471", "Alpha-Omega: open-source supply-chain security assessment, phase two"
+			return v
+		}(), true, 1},
 		{"no-lines-unicode", func() view.Invoice {
 			v := sample(true)
 			v.Notes = "Merci — ça coûte 100 € « net ». Ελληνικά, Кириллица, 日本語, 🙂"

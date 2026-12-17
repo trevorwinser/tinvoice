@@ -11,6 +11,8 @@
   <dl class="details">
     <dt>Number</dt><dd><strong class="mono">{{$d.NextNumber}}</strong></dd>
     <dt>Bill to</dt><dd>{{$v.Client.Name}}</dd>
+    {{with $v.Project}}<dt>Project</dt><dd>{{.}}</dd>{{end}}
+    {{with $v.PO}}<dt>PO #</dt><dd>{{.}}</dd>{{end}}
     <dt>Issued</dt><dd>{{$v.IssueDate}}</dd>
     <dt>Due</dt><dd>{{$v.DueDate}}</dd>
     <dt>Lines</dt><dd>{{len $v.Lines}}</dd>
@@ -30,8 +32,7 @@
   </form>
   {{else}}
   <div class="actions">
-    {{if $d.NoCode}}<a class="button" href="/clients/{{$inv.ClientID}}/edit">Edit client</a>
-    {{else}}<a class="button" href="/invoices/{{$inv.ID}}/edit">Edit draft</a>{{end}}
+    <a class="button" href="{{$d.Fix}}">{{$d.FixLabel}}</a>
     <a href="/invoices/{{$inv.ID}}">Back</a>
   </div>
   {{end}}

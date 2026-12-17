@@ -38,6 +38,14 @@ func flash(r *http.Request) string {
 		return "Client archived. It's hidden from lists and pickers, and its invoices are kept."
 	case "restored":
 		return "Client restored."
+	case "projectadded":
+		return "Project added."
+	case "projectsaved":
+		return "Project saved."
+	case "projectarchived":
+		return "Project archived. It's no longer offered for new invoices; its invoices are kept."
+	case "projectrestored":
+		return "Project restored."
 	case "deleted":
 		return "Draft deleted."
 	case "finalized":

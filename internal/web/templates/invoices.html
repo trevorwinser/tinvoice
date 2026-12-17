@@ -10,7 +10,7 @@
 <form method="get" action="/invoices" class="filters card" role="search" id="invoice-filters">
   <div class="field">
     <label for="f-q">Search</label>
-    <input type="search" id="f-q" name="q" value="{{$d.Filter.q}}" placeholder="Number or client">
+    <input type="search" id="f-q" name="q" value="{{$d.Filter.q}}" placeholder="Number, client, project or PO">
   </div>
   <div class="field">
     <label for="f-status">Status</label>
@@ -24,6 +24,17 @@
       <option value="">All clients</option>
       {{range $d.Clients}}<option value="{{.ID}}"{{if eq (printf "%d" .ID) $d.Filter.client}} selected{{end}}>{{.Name}}{{if .Archived}} (archived){{end}}</option>{{end}}
     </select>
+  </div>
+  <div class="field">
+    <label for="f-project">Project</label>
+    <select id="f-project" name="project">
+      <option value="">All projects</option>
+      {{range $d.Projects}}<option value="{{.ID}}"{{if eq (printf "%d" .ID) $d.Filter.project}} selected{{end}}>{{.Label}}{{if .Archived}} (archived){{end}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="f-po">PO #</label>
+    <input type="search" id="f-po" name="po" value="{{$d.Filter.po}}" autocomplete="off">
   </div>
   <div class="field{{if $d.Errors.from}} has-error{{end}}">
     <label for="f-from">Issued from</label>
@@ -50,7 +61,7 @@
 <div class="card flush">
 {{if $d.Rows}}
   <table class="stack">
-    <thead><tr><th>Number</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <thead><tr><th>Number</th><th>Client</th><th>PO #</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
     <tbody>
     {{range $d.Rows}}{{template "invoice-row" .}}{{end}}
     </tbody>

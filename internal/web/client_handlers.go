@@ -53,6 +53,7 @@ type clientFormData struct {
 	DefaultCurrency string
 	DefaultTerms    int
 	PerClient       bool   // the number format has {CLIENT}: a code is required
+	PerProject      bool   // the format has {PROJECT}: next numbers are per project, not per client
 	CodeLocked      bool   // the code is in issued invoice numbers
 	NextNumber      string // preview of the client's next invoice number (edit, per-client)
 	ScopeLabel      string // " for 2026" or ""
@@ -73,6 +74,7 @@ func clientForm(c store.Client) map[string]string {
 		"currency":        c.Currency,
 		"terms_days":      "",
 		"code":            c.Code,
+		"default_po":      c.DefaultPO,
 	}
 	if c.TermsDays != nil {
 		f["terms_days"] = strconv.Itoa(*c.TermsDays)
@@ -87,8 +89,8 @@ func (s *server) renderClientForm(w http.ResponseWriter, r *http.Request, status
 		return
 	}
 	d.NeedConfirm = errs["next_seq"] != "" && strings.Contains(errs["next_seq"], "lower")
-	if _, ok := form["next_seq"]; !ok && d.PerClient && id != 0 {
-		next, err := s.Store.NextSeq(r.Context(), id, s.numberScope(r.Context()))
+	if _, ok := form["next_seq"]; !ok && d.PerClient && !d.PerProject && id != 0 {
+		next, err := s.Store.NextSeq(r.Context(), store.SeqKey{Client: id, Scope: s.numberScope(r.Context())})
 		if err != nil {
 			s.serverError(w, r, err)
 			return
@@ -110,7 +112,7 @@ func (s *server) clientFormData(ctx context.Context, id int64, code, next string
 	if err != nil {
 		return d, err
 	}
-	d.PerClient = f.PerClient()
+	d.PerClient, d.PerProject = f.PerClient(), f.PerProject()
 	if f.Yearly() {
 		d.ScopeLabel = fmt.Sprintf(" for %d", s.today().Year())
 	}
@@ -148,7 +150,7 @@ func (s *server) clientNumber(ctx context.Context, code string, n int64) string 
 	if err != nil || code == "" {
 		return ""
 	}
-	return f.Format(n, s.today(), code)
+	return f.Format(n, s.today(), code, exampleProject)
 }
 
 // parseClient reads and checks the client form (PRD C1, C3).
@@ -179,6 +181,7 @@ func parseClient(r *http.Request, perClient bool) (store.Client, map[string]stri
 			c.Emails = list
 		}
 	}
+	c.DefaultPO = e.text(r, "default_po", "Default PO #", maxPO)
 	c.BillingAddress = e.text(r, "billing_address", "Billing address", 1000)
 	c.TaxID = e.text(r, "tax_id", "Tax ID", 100)
 	c.Notes = e.text(r, "notes", "Notes", 5000)
@@ -211,12 +214,17 @@ func (s *server) clientNew(w http.ResponseWriter, r *http.Request) {
 
 // perClientNumbers reports whether the number format has {CLIENT}.
 func (s *server) perClientNumbers(ctx context.Context) (bool, error) {
+	f, err := s.numberFormat(ctx)
+	return f.PerClient(), err
+}
+
+// numberFormat is the current invoice number format.
+func (s *server) numberFormat(ctx context.Context) (invoice.NumberFormat, error) {
 	st, err := s.Store.GetSettings(ctx)
 	if err != nil {
-		return false, err
+		return invoice.NumberFormat{}, err
 	}
-	f, err := invoice.ParseNumberFormat(st.NumberFormat)
-	return f.PerClient(), err
+	return invoice.ParseNumberFormat(st.NumberFormat)
 }
 
 func (s *server) clientCreate(w http.ResponseWriter, r *http.Request) {
@@ -269,6 +277,7 @@ type clientData struct {
 	Terms       string
 	Invoices    []store.InvoiceRow
 	Outstanding []string // balance owed, one entry per currency
+	Projects    []store.Project
 }
 
 func (s *server) clientShow(w http.ResponseWriter, r *http.Request) {
@@ -289,6 +298,10 @@ func (s *server) clientShow(w http.ResponseWriter, r *http.Request) {
 		d.Terms = netTerms(*c.TermsDays)
 	} else {
 		d.Terms = netTerms(st.DefaultTermsDays) + " (default)"
+	}
+	if d.Projects, err = s.Store.ListProjects(r.Context(), c.ID, true); err != nil {
+		s.serverError(w, r, err)
+		return
 	}
 	// PRD C2: their invoices and what they owe.
 	d.Invoices, err = s.Store.ListInvoices(r.Context(), store.InvoiceFilter{ClientID: c.ID}, s.today())
@@ -341,10 +354,17 @@ func (s *server) clientUpdate(w http.ResponseWriter, r *http.Request) {
 	c.ID = old.ID
 
 	// The client's next number, with the same care as Settings → Invoicing.
+	// With {PROJECT} the numbers count per project instead (project pages).
+	f, err := s.numberFormat(ctx)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	perClient = perClient && !f.PerProject()
 	var next, current int64
 	if perClient && e["code"] == "" {
 		scope := s.numberScope(ctx)
-		if current, err = s.Store.NextSeq(ctx, c.ID, scope); err != nil {
+		if current, err = s.Store.NextSeq(ctx, store.SeqKey{Client: c.ID, Scope: scope}); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
@@ -387,7 +407,7 @@ func (s *server) clientUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if perClient && next != current {
-		if err := s.Store.SetNextSeq(ctx, c.ID, s.numberScope(ctx), next); err != nil {
+		if err := s.Store.SetNextSeq(ctx, store.SeqKey{Client: c.ID, Scope: s.numberScope(ctx)}, next); err != nil {
 			s.serverError(w, r, err)
 			return
 		}

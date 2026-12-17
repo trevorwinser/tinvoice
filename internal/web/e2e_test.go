@@ -86,7 +86,7 @@ func TestEndToEnd(t *testing.T) {
 
 	// Export.
 	r = b.get("/export/invoices.csv")
-	wantInv := "INV-2026-001,paid,Acme Corp,2026-12-15,2027-01-14,2026-12-15,USD,970.00,0.00,110.50,1080.50,1080.50,0.00,,\r\n"
+	wantInv := "INV-2026-001,paid,Acme Corp,2026-12-15,2027-01-14,2026-12-15,USD,970.00,0.00,110.50,1080.50,1080.50,0.00,,,,\r\n"
 	if !strings.HasSuffix(r.body, wantInv) {
 		t.Errorf("invoices.csv = %q", r.body)
 	}

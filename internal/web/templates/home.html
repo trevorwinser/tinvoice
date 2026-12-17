@@ -54,7 +54,7 @@
 <div class="card flush">
 {{if $d.Overdue}}
   <table class="stack">
-    <thead><tr><th>Number</th><th>Client</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+    <thead><tr><th>Number</th><th>Client</th><th>PO #</th><th>Issued</th><th>Due</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
     <tbody>{{range $d.Overdue}}{{template "invoice-row" .}}{{end}}</tbody>
   </table>
 {{else}}
