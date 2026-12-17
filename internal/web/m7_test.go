@@ -31,7 +31,11 @@ func TestInvoiceLifecycle(t *testing.T) {
 		t.Errorf("draft pdf: %q %v", r.body[:min(len(r.body), 10)], r.header)
 	}
 	r = b.get(p)
-	contains(t, r, "Finalize…", "Preview PDF", "Delete this draft")
+	contains(t, r, ">Finalize<", "Preview PDF", "Delete this draft")
+	// Finalize sits at the bottom of the draft, just above Delete this draft.
+	if fi, di := strings.Index(r.body, ">Finalize<"), strings.Index(r.body, "Delete this draft"); fi < strings.Index(r.body, "Total") || fi > di {
+		t.Errorf("Finalize at %d, Delete at %d", fi, di)
+	}
 	notContains(t, r, "Mark as sent", "Finalize &amp; send", "/mark-sent", "Send via Gmail") // one way to finalize
 
 	// Confirm first; the page shows the number it will get.
@@ -51,7 +55,7 @@ func TestInvoiceLifecycle(t *testing.T) {
 	if strings.Count(r.body, "Mark as sent") != 1 || strings.Contains(r.body, "/mark-sent") {
 		t.Error("Mark as sent should appear once, as checklist step 3")
 	}
-	notContains(t, r, "Delete this draft", "Finalize…", p+"/edit")
+	notContains(t, r, "Delete this draft", ">Finalize<", p+"/finalize", p+"/edit")
 
 	// The finalized PDF is the stored file, whatever changes later.
 	r = b.get(p + "/pdf")

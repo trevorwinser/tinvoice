@@ -8,7 +8,7 @@
   <div>
     {{with .Flash}}<div class="alert success">{{.}}</div>{{end}}
     {{if .Errors}}<div class="alert error">Nothing was saved. Fix the highlighted fields and try again.</div>{{end}}
-    <form method="post" action="/settings/invoicing" novalidate>
+    <form method="post" action="/settings/invoicing" novalidate data-guard="your invoicing settings"{{if .Errors}} data-unsaved{{end}}>
       <section class="card">
         <h2>Numbering</h2>
         <div class="form-narrow">
@@ -96,3 +96,4 @@
   </div>
 </div>
 {{end}}
+{{define "scripts"}}<script src="{{asset "app.js"}}" defer></script>{{end}}

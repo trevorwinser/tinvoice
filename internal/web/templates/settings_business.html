@@ -10,7 +10,7 @@
     <section class="card">
       <h2>Business</h2>
       <p class="muted">Shown at the top of every invoice.</p>
-      <form method="post" action="/settings/business" class="form-narrow" novalidate>
+      <form method="post" action="/settings/business" class="form-narrow" novalidate data-guard="your business details"{{if and .Errors (not .Errors.logo)}} data-unsaved{{end}}>
         <div class="field{{if .Errors.business_name}} has-error{{end}}">
           <label for="business_name">Business name</label>
           <input type="text" id="business_name" name="business_name" value="{{.Form.business_name}}" autocomplete="organization">
@@ -58,7 +58,7 @@
       {{else}}
         <p class="muted">No logo yet. Invoices show your business name instead.</p>
       {{end}}
-      <form method="post" action="/settings/logo" enctype="multipart/form-data" class="form-narrow">
+      <form method="post" action="/settings/logo" enctype="multipart/form-data" class="form-narrow" data-guard="the logo you chose">
         <div class="field">
           <label for="logo-file">{{if .Data.HasLogo}}Replace logo{{else}}Upload a logo{{end}}</label>
           <input type="file" id="logo-file" name="logo" accept="image/png,image/jpeg" required>
@@ -70,3 +70,4 @@
   </div>
 </div>
 {{end}}
+{{define "scripts"}}<script src="{{asset "app.js"}}" defer></script>{{end}}

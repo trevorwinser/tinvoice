@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -124,7 +125,26 @@ func (s *server) saveBusiness(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/business?done=saved", http.StatusSeeOther)
+	savedRedirect(w, r, "/settings/business", "saved")
+}
+
+// savedRedirect ends a successful settings save. It goes back to the page
+// that was saved, or, when the save came from the "unsaved changes" prompt
+// (app.js), on to the page the user was heading for, carrying the flash.
+func savedRedirect(w http.ResponseWriter, r *http.Request, page, done string) {
+	target := page
+	if next := r.PostFormValue("next"); next != "" {
+		target = safeNext(next)
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		u = &url.URL{Path: page}
+	}
+	q := u.Query()
+	q.Set("done", done)
+	u.RawQuery = q.Encode()
+	u.Fragment = ""
+	http.Redirect(w, r, u.String(), http.StatusSeeOther)
 }
 
 // ---------- logo ----------
@@ -205,7 +225,7 @@ func (s *server) uploadLogo(w http.ResponseWriter, r *http.Request) {
 		os.Remove(filepath.Join(s.UploadsDir, old))
 	}
 	s.Logger.Info("logo uploaded", "file", name, "bytes", len(b), "width", cfg.Width, "height", cfg.Height)
-	http.Redirect(w, r, "/settings/business?done=logo", http.StatusSeeOther)
+	savedRedirect(w, r, "/settings/business", "logo")
 }
 
 func (s *server) deleteLogo(w http.ResponseWriter, r *http.Request) {
@@ -425,7 +445,7 @@ func (s *server) saveInvoicing(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Logger.Info("next invoice number changed", "from", current, "to", next)
 	}
-	http.Redirect(w, r, "/settings/invoicing?done=saved", http.StatusSeeOther)
+	savedRedirect(w, r, "/settings/invoicing", "saved")
 }
 
 func capitalize(s string) string {
@@ -515,7 +535,7 @@ func (s *server) saveEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/settings/email?done=saved", http.StatusSeeOther)
+	savedRedirect(w, r, "/settings/email", "saved")
 }
 
 func boolField(b bool) string {

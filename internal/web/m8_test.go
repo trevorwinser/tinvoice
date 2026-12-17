@@ -250,3 +250,30 @@ calls</textarea>`)
 	expect(t, r, 422, "")
 	contains(t, r, "keep each unit to 20 characters")
 }
+
+func TestFreshInstallNumbersPerClient(t *testing.T) {
+	e, b := signedIn(t)
+	ctx := context.Background()
+	if e.freshFormat != "{CLIENT}-{YYYY}-{SEQ}" {
+		t.Fatalf("a new install starts with %q", e.freshFormat)
+	}
+	if _, err := e.db.W.ExecContext(ctx, `UPDATE settings SET number_format = ?`, e.freshFormat); err != nil {
+		t.Fatal(err)
+	}
+
+	// Settings shows the format; a client needs a code.
+	contains(t, b.get("/settings/invoicing"), `value="{CLIENT}-{YYYY}-{SEQ}"`)
+	r := b.post("/clients", clientValues("Linux Foundation", ""))
+	expect(t, r, 422, "")
+	contains(t, r, "Give this client a code")
+	r = b.post("/clients", clientValues("Linux Foundation", "lf"))
+	expect(t, r, 303, "")
+	lf := idFrom(t, r.location, "/clients/", "?done=created")
+
+	// The first invoice of the year is LF-2026-1.
+	r = b.post("/invoices", invoiceValues(lf, "2026-03-01", "", "fixed|Fee|||100|0"))
+	p := fmt.Sprintf("/invoices/%d", idFrom(t, r.location, "/invoices/", "?done=saved"))
+	contains(t, b.get(p+"/finalize"), "Finalize as LF-2026-1")
+	b.post(p+"/finalize", url.Values{})
+	contains(t, b.get(p), "LF-2026-1")
+}

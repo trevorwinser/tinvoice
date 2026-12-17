@@ -345,3 +345,37 @@ func TestClientsFlow(t *testing.T) {
 	contains(t, r, "&lt;script&gt;")
 	_ = e
 }
+
+func TestSettingsUnsavedPrompt(t *testing.T) {
+	_, b := signedIn(t)
+
+	// The settings forms are marked for app.js, which the pages load.
+	for p, guard := range map[string]string{
+		"/settings/business":  `data-guard="your business details"`,
+		"/settings/invoicing": `data-guard="your invoicing settings"`,
+		"/settings/email":     `data-guard="your email templates"`,
+		"/settings/account":   `data-guard="your new password"`,
+	} {
+		r := b.get(p)
+		contains(t, r, guard, `<script src="/static/app.js?v=`)
+		notContains(t, r, "data-unsaved")
+	}
+
+	// A failed save re-shows the form as unsaved.
+	r := b.post("/settings/business", url.Values{"business_email": {"not an email"}, "next": {"/settings/account"}})
+	expect(t, r, 422, "")
+	contains(t, r, `data-guard="your business details" data-unsaved`)
+
+	// Save from the prompt goes on to the page the user was heading for.
+	ok := url.Values{"business_name": {"Your Studio"}, "next": {"/settings/account"}}
+	expect(t, b.post("/settings/business", ok), 303, "/settings/account?done=saved")
+	ok.Set("next", "/invoices?status=draft")
+	expect(t, b.post("/settings/business", ok), 303, "/invoices?done=saved&status=draft")
+	// Only to this site.
+	ok.Set("next", "//evil.example/x")
+	expect(t, b.post("/settings/business", ok), 303, "/?done=saved")
+	r = b.post("/settings/email", url.Values{
+		"subject": {"Invoice {{.Number}}"}, "body": {"Hi"}, "next": {"/settings/invoicing"},
+	})
+	expect(t, r, 303, "/settings/invoicing?done=saved")
+}

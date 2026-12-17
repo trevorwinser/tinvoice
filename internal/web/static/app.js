@@ -5,6 +5,8 @@
 //   - live totals with the server's rounding (calc.js)
 //   - the currency and due date follow the chosen client
 //   - leaving the page with unsaved changes asks for confirmation
+// and, further down, the send checklist, the list filters and the
+// unsaved-changes prompt on the Settings pages.
 (function () {
   "use strict";
   document.documentElement.classList.add("js");
@@ -315,4 +317,94 @@
     const n = el.value.length;
     try { el.setSelectionRange(n, n); } catch (e) { /* search inputs in some browsers */ }
   }
+})();
+
+// Unsaved settings (Settings pages). Leaving a page through a link while a
+// form marked data-guard has changes asks first: Save (then go on to the
+// link), Undo changes (go on without saving), or Keep editing. Closing or
+// reloading the tab gets the browser's own prompt. A form re-shown after a
+// failed save is marked data-unsaved, since what's on screen was never saved.
+(function () {
+  "use strict";
+  const forms = [...document.querySelectorAll("form[data-guard]")];
+  if (forms.length === 0) return;
+
+  const snapshot = form => [...new FormData(form)]
+    .filter(([name]) => name !== "next")
+    .map(([name, v]) => name + "=" + (typeof v === "string" ? v : v.name + ":" + v.size))
+    .join("&");
+  const initial = new Map(forms.map(f => [f, snapshot(f)]));
+  const changed = f => f.hasAttribute("data-unsaved") || snapshot(f) !== initial.get(f);
+  const dirtyForms = () => forms.filter(changed);
+
+  let leaving = false;
+  forms.forEach(f => f.addEventListener("submit", () => { leaving = true; }));
+  window.addEventListener("beforeunload", e => {
+    if (leaving || dirtyForms().length === 0) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+
+  // The prompt, built once.
+  const dialog = document.createElement("dialog");
+  dialog.className = "unsaved-dialog";
+  dialog.setAttribute("aria-labelledby", "unsaved-title");
+  const title = document.createElement("h2");
+  title.id = "unsaved-title";
+  title.textContent = "Save your changes?";
+  const text = document.createElement("p");
+  const buttons = document.createElement("div");
+  buttons.className = "actions";
+  const button = (label, cls) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    if (cls) b.className = cls;
+    buttons.appendChild(b);
+    return b;
+  };
+  const save = button("Save");
+  const undo = button("Undo changes", "secondary");
+  const stay = button("Keep editing", "link");
+  dialog.append(title, text, buttons);
+  document.body.appendChild(dialog);
+
+  let target = null;
+  stay.addEventListener("click", () => dialog.close());
+  undo.addEventListener("click", () => {
+    leaving = true;
+    forms.forEach(f => f.reset());
+    window.location.href = target;
+  });
+  save.addEventListener("click", () => {
+    const form = dirtyForms()[0];
+    let next = form.querySelector('input[name="next"]');
+    if (!next) {
+      next = document.createElement("input");
+      next.type = "hidden";
+      next.name = "next";
+      form.appendChild(next);
+    }
+    const u = new URL(target);
+    next.value = u.pathname + u.search;
+    dialog.close();
+    form.requestSubmit ? form.requestSubmit() : form.submit();
+  });
+
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.target === "_blank" || a.hasAttribute("download")) return;
+    const u = new URL(a.href, window.location.href);
+    if (u.origin !== window.location.origin) return;
+    if (u.pathname === window.location.pathname && u.search === window.location.search && u.hash) return;
+    const dirty = dirtyForms();
+    if (dirty.length === 0) return;
+    e.preventDefault();
+    target = u.href;
+    text.textContent = "You've changed " + dirty.map(f => f.dataset.guard).join(" and ") +
+      " but haven't saved." + (dirty.length > 1 ? " Save keeps " + dirty[0].dataset.guard + " only." : "");
+    dialog.showModal();
+    save.focus();
+  });
 })();

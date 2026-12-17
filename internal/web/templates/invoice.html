@@ -11,7 +11,6 @@
   <div class="actions tight">
     {{if eq $d.Status "draft"}}
       <a class="button" href="/invoices/{{$inv.ID}}/edit">Edit</a>
-      <a class="button secondary" href="/invoices/{{$inv.ID}}/finalize">Finalize…</a>
       <a class="button secondary" href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">Preview PDF</a>
     {{else}}
       <a class="button" href="/invoices/{{$inv.ID}}/pdf" target="_blank" rel="noopener">PDF</a>
@@ -103,8 +102,11 @@
 {{with $d.Payments}}{{template "payments" $}}{{end}}
 
 {{if eq $d.Status "draft"}}
+<div class="actions finalize-bar">
+  <a class="button" href="/invoices/{{$inv.ID}}/finalize">Finalize</a>
+</div>
 <details class="danger-zone">
-  <summary>Delete this draft…</summary>
+  <summary>Delete this draft</summary>
   <form method="post" action="/invoices/{{$inv.ID}}/delete">
     <p>The draft and its lines are removed for good. No invoice number is used.</p>
     <button type="submit" class="danger">Delete draft</button>

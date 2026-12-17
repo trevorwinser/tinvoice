@@ -44,6 +44,8 @@ type env struct {
 	dataDir string
 	uploads string
 	pdfs    string
+
+	freshFormat string // the number format a new install starts with
 }
 
 func newEnv(t *testing.T) *env {
@@ -55,6 +57,15 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { db.Close() })
 	if _, err := store.Migrate(ctx, db.W, store.Migrations, store.MigrateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	// Most tests were written against the pre-1.0 default format; new
+	// installs start with {CLIENT}-{YYYY}-{SEQ} (TestFreshInstallNumbersPerClient).
+	var freshFormat string
+	if err := db.R.QueryRowContext(ctx, `SELECT number_format FROM settings`).Scan(&freshFormat); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.W.ExecContext(ctx, `UPDATE settings SET number_format = 'INV-{YYYY}-{SEQ:3}'`); err != nil {
 		t.Fatal(err)
 	}
 	clock := &testClock{t: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)}
@@ -71,7 +82,7 @@ func newEnv(t *testing.T) *env {
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, db: db, clock: clock, uploads: uploads, pdfs: pdfs, dataDir: dataDir}
+	return &env{t: t, srv: srv, db: db, freshFormat: freshFormat, clock: clock, uploads: uploads, pdfs: pdfs, dataDir: dataDir}
 }
 
 // browser is a client with its own cookie jar that doesn't follow redirects.

@@ -44,7 +44,7 @@
         </tbody>
       </table>
       <h3>Invoice numbers</h3>
-      <p>The number format is built from these parts, for example <code>INV-{YYYY}-{SEQ:3}</code> gives <code>INV-2026-001</code>:</p>
+      <p>The number format is built from these parts. A new install starts with <code>{CLIENT}-{YYYY}-{SEQ}</code>, which gives <code>ACME-2026-1</code> for a client with the code ACME; <code>INV-{YYYY}-{SEQ:3}</code> would give <code>INV-2026-001</code> instead:</p>
       <table>
         <thead><tr><th>Part</th><th>Becomes</th></tr></thead>
         <tbody>
@@ -87,7 +87,7 @@
 
     <section class="card" id="finalize">
       <h2>Finalizing and numbers</h2>
-      <p>Finalizing gives the invoice its permanent number and locks it. Click <strong>Finalize…</strong> on the draft; the next page shows the number it will get, and you confirm.</p>
+      <p>Finalizing gives the invoice its permanent number and locks it. Click <strong>Finalize</strong> at the bottom of the draft; the next page shows the number it will get, and you confirm.</p>
       <ul>
         <li>Numbers are given in the order invoices are finalized, so deleting a draft never leaves a gap.</li>
         <li>The year in the number comes from the <strong>issue date</strong>, not the day you finalize.</li>

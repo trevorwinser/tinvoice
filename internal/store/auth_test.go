@@ -14,7 +14,18 @@ func migrated(t *testing.T) *DB {
 	if _, err := Migrate(context.Background(), db.W, Migrations, MigrateOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	pinLegacyFormat(t, db)
 	return db
+}
+
+// pinLegacyFormat sets the number format these tests were written against
+// (INV-{YYYY}-{SEQ:3}, the default before 1.0). New installs start with
+// {CLIENT}-{YYYY}-{SEQ}, which TestMigration4DefaultNumberFormat covers.
+func pinLegacyFormat(t *testing.T, db *DB) {
+	t.Helper()
+	if _, err := db.W.Exec(`UPDATE settings SET number_format = 'INV-{YYYY}-{SEQ:3}'`); err != nil {
+		t.Fatal(err)
+	}
 }
 
 var t0 = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)

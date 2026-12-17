@@ -12,6 +12,9 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ### Changed
 
+- New installs number invoices per client: the default number format is now `{CLIENT}-{YYYY}-{SEQ}` (e.g. `ACME-2026-1`), so each client needs a code. Existing installs keep their format.
+- Settings: leaving a page with unsaved changes asks whether to **Save**, **Undo changes** or **Keep editing**. Save carries on to the page you clicked.
+- A draft's **Finalize** button (no longer "Finalize…") is at the bottom of the page, just above **Delete this draft**.
 - Works properly on a phone: long email addresses and paths wrap instead of pushing the page sideways, the settings menu fits, invoice line fields are labelled (Qty, Unit, Rate, Tax %) when the column headings are hidden, and fixed lines no longer show empty Qty/Rate rows.
 - The payment date is typed as YYYY-MM-DD like every other date, instead of the browser's date picker.
 - Removing an invoice line with the keyboard keeps focus on the next line.
