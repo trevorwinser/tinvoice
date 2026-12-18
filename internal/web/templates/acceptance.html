@@ -145,6 +145,7 @@
       {{template "ac" (list "API-04" "Invoices can be listed, filtered, shown and downloaded as PDFs from the command line." "Run tinvoice invoices list --status unpaid, tinvoice invoices get <number> and tinvoice invoices pdf <number>; the PDF matches the one in the app.")}}
       {{template "ac" (list "API-05" "--json output can be used in scripts." "Run tinvoice invoices list --json and read it with a script or jq.")}}
       {{template "ac" (list "API-06" "The server still starts as before after the upgrade." "Upgrade the app without changing its settings; it starts and works as usual.")}}
+      {{template "ac" (list "API-07" "The CLI explains every command, with examples." "Run tinvoice help, then tinvoice help invoices list and tinvoice invoices pdf --help. Each shows the options and examples; a typo gives a short message pointing to tinvoice help.")}}
     </tbody></table></div>
   </section>
 

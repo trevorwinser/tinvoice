@@ -12,9 +12,20 @@
       <h2>Token “{{$.Data.NewName}}” created</h2>
       <p><strong>Copy it now.</strong> tinvoice keeps only a fingerprint of it, so it can't show it again.</p>
       <p><code class="mono token-value" id="new-token">{{.}}</code></p>
-      <p class="muted">Use it with the command-line tool:</p>
-      <pre class="mono">tinvoice login --url {{$.Data.BaseURL}}</pre>
-      <p class="muted">or in a script, as the header <code>Authorization: Bearer &lt;token&gt;</code> on requests to <code>{{$.Data.BaseURL}}/api/v1/</code>.</p>
+
+      <h3>Use it with the tinvoice command-line client</h3>
+      <ol class="steps">
+        <li>Download <code>tinvoice</code> for your computer from the <a href="https://github.com/trevorwinser/tinvoice/releases/latest" rel="noopener noreferrer">latest release</a> and unpack it.</li>
+        <li>Open a terminal in that folder and run:
+          <pre class="mono">tinvoice login --url {{$.Data.BaseURL}}</pre>
+          <span class="hint">On Windows, in PowerShell, type <code>.\tinvoice.exe</code> instead of <code>tinvoice</code>.</span></li>
+        <li>When it asks for the API token, paste the token above and press Enter. What you paste isn't shown. It answers “Signed in to …” and saves the token, so you only do this once.</li>
+        <li>Try <code>tinvoice invoices list</code>. <code>tinvoice help</code> shows every command, with examples.</li>
+      </ol>
+      <h3>Or call the API from a script</h3>
+      <p>Send the token in the <code>Authorization</code> header, for example:</p>
+      <pre class="mono">curl -H "Authorization: Bearer {{.}}" {{$.Data.BaseURL}}/api/v1/invoices</pre>
+      <p class="muted">On Windows, type <code>curl.exe</code>. <a href="/help#api">Help → API and command line</a> lists every endpoint and command.</p>
     </section>
     {{end}}
 

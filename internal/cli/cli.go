@@ -37,27 +37,6 @@ type Env struct {
 // Commands are the CLI's top-level commands.
 var Commands = []string{"login", "logout", "clients", "projects", "invoices", "payments"}
 
-// Usage describes the CLI commands.
-const Usage = `Client commands (read a tinvoice server over its API):
-  tinvoice login [--url URL]           save the server and an API token
-  tinvoice logout                      forget the saved token
-  tinvoice clients list                [--archived] [--q TEXT]
-  tinvoice projects list               [--client C] [--archived]
-  tinvoice invoices list               [--status S] [--client C] [--project P]
-                                       [--po TEXT] [--from DATE] [--to DATE]
-                                       [--q TEXT] [--sort KEY]
-  tinvoice invoices get NUMBER|ID
-  tinvoice invoices pdf NUMBER|ID      [-o FILE]   (- for standard output)
-  tinvoice payments list               [--from DATE] [--to DATE] [--client C]
-                                       [--invoice NUMBER|ID]
-
-  Every client command takes --json (print the API's JSON), --url and --token.
-  C and P are an id, a code or a name. S is draft, finalized, sent,
-  partially_paid, paid, void, unpaid or overdue. DATE is YYYY-MM-DD.
-  The server and token come from --url/--token, else TINVOICE_URL and
-  TINVOICE_API_TOKEN, else ~/.config/tinvoice/config.json (from login).
-`
-
 // Run runs one client command (cmd is one of Commands) and returns the
 // exit status: 0 done, 1 failed, 2 bad usage.
 func Run(ctx context.Context, cmd string, args []string, e Env) int {
@@ -69,6 +48,12 @@ func Run(ctx context.Context, cmd string, args []string, e Env) int {
 	}
 	if e.ReadSecret == nil {
 		e.ReadSecret = func(string) (string, bool, error) { return "", false, nil }
+	}
+	topic := helpTopic(cmd, args)
+	if wantsHelp(args) {
+		h, _ := Help(topic)
+		fmt.Fprint(e.Stdout, h)
+		return 0
 	}
 	var err error
 	switch cmd {
@@ -90,10 +75,10 @@ func Run(ctx context.Context, cmd string, args []string, e Env) int {
 	case errors.Is(err, flag.ErrHelp):
 		return 0
 	case errors.As(err, &ue):
-		fmt.Fprintf(e.Stderr, "tinvoice %s: %v\n\n%s", cmd, err, Usage)
+		fmt.Fprintf(e.Stderr, "tinvoice %s: %v\n%s\n", topic, err, helpHint(topic))
 		return 2
 	default:
-		fmt.Fprintf(e.Stderr, "tinvoice %s: %v\n", cmd, err)
+		fmt.Fprintf(e.Stderr, "tinvoice %s: %v\n", topic, err)
 		return 1
 	}
 }
@@ -118,7 +103,7 @@ func (e *Env) dispatch(ctx context.Context, cmd, sub string, args []string) erro
 		return e.paymentsList(ctx, args)
 	}
 	if sub == "" {
-		return usageError("say what to do, e.g. `tinvoice " + cmd + " list`")
+		return usageError("say what to do, e.g. \"tinvoice " + cmd + " list\"")
 	}
 	return usageError(fmt.Sprintf("unknown command %q", cmd+" "+sub))
 }
@@ -133,7 +118,7 @@ type common struct {
 
 func newFlags(name string, e *Env) (*flag.FlagSet, *common) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(e.Stderr)
+	fs.SetOutput(io.Discard) // errors are reported by Run, help by Help
 	c := &common{}
 	fs.StringVar(&c.url, "url", "", "the tinvoice server, e.g. http://nas.local:8080")
 	fs.StringVar(&c.token, "token", "", "API token (better: TINVOICE_API_TOKEN or `tinvoice login`)")
@@ -150,7 +135,11 @@ func parse(fs *flag.FlagSet, args []string, nPos int) ([]string, error) {
 			if errors.Is(err, flag.ErrHelp) {
 				return nil, err
 			}
-			return nil, usageError(err.Error())
+			msg := err.Error()
+			if f, ok := strings.CutPrefix(msg, "flag provided but not defined: -"); ok {
+				msg = "unknown flag --" + strings.TrimLeft(f, "-")
+			}
+			return nil, usageError(msg)
 		}
 		args = fs.Args()
 		if len(args) == 0 {
@@ -163,7 +152,10 @@ func parse(fs *flag.FlagSet, args []string, nPos int) ([]string, error) {
 		if nPos == 0 {
 			return nil, usageError(fmt.Sprintf("unexpected argument %q", pos[0]))
 		}
-		return nil, usageError(fmt.Sprintf("%s takes %d argument(s), got %d", fs.Name(), nPos, len(pos)))
+		if len(pos) < nPos {
+			return nil, usageError("say which invoice, by number or id")
+		}
+		return nil, usageError(fmt.Sprintf("give one invoice, not %d: %s", len(pos), strings.Join(pos, " ")))
 	}
 	return pos, nil
 }
@@ -252,7 +244,7 @@ func (e *Env) printJSON(v any) error {
 
 func (e *Env) login(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
-	fs.SetOutput(e.Stderr)
+	fs.SetOutput(io.Discard)
 	urlFlag := fs.String("url", "", "the tinvoice server, e.g. http://nas.local:8080")
 	fromStdin := fs.Bool("token-stdin", false, "read the token from standard input")
 	if _, err := parse(fs, args, 0); err != nil {
@@ -298,7 +290,9 @@ func (e *Env) login(ctx context.Context, args []string) error {
 	if *fromStdin {
 		token, err = readLine()
 	} else {
-		fmt.Fprintf(e.Stdout, "API token (create one in tinvoice under Settings → API tokens): ")
+		fmt.Fprintln(e.Stdout, "Create a token in tinvoice under Settings → API tokens, then paste it here")
+		fmt.Fprintln(e.Stdout, "and press Enter. (What you paste isn't shown.)")
+		fmt.Fprint(e.Stdout, "API token: ")
 		var ok bool
 		token, ok, err = e.ReadSecret("")
 		if err == nil && !ok {
@@ -315,6 +309,7 @@ func (e *Env) login(ctx context.Context, args []string) error {
 		return errors.New("no token given; nothing saved")
 	}
 
+	fmt.Fprintf(e.Stdout, "Checking the token with %s…\n", server)
 	c := &conn{e: e, creds: creds{URL: server, Token: token, URLSource: "login", TokenSource: "login"}}
 	var t api.Token
 	if err := c.get(ctx, "/token", nil, &t); err != nil {
@@ -327,14 +322,15 @@ func (e *Env) login(ctx context.Context, args []string) error {
 	if err := saveConfig(path, Config{URL: server, Token: token}); err != nil {
 		return fmt.Errorf("save %s: %w", path, err)
 	}
-	fmt.Fprintf(e.Stdout, "Signed in to %s (tinvoice %s) with the token “%s”.\nSaved to %s.\n",
-		server, t.ServerVersion, t.Name, path)
+	fmt.Fprintf(e.Stdout, "Signed in to %s with the token “%s”. The server runs tinvoice %s.\nSaved to %s.\n",
+		server, t.Name, t.ServerVersion, path)
 	if t.ExpiresAt != nil {
 		fmt.Fprintf(e.Stdout, "The token expires on %s.\n", t.ExpiresAt.Local().Format("2006-01-02"))
 	}
 	if e.Getenv("TINVOICE_API_TOKEN") != "" {
 		fmt.Fprintln(e.Stdout, "Note: TINVOICE_API_TOKEN is set, and it takes precedence over the saved token.")
 	}
+	fmt.Fprintln(e.Stdout, "Next, try \"tinvoice invoices list\". \"tinvoice help\" lists every command.")
 	return nil
 }
 

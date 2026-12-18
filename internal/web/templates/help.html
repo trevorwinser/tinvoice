@@ -169,20 +169,48 @@
 
     <section class="card" id="api">
       <h2>API and command line</h2>
-      <p>Scripts and the <code>tinvoice</code> command-line tool can read your clients, projects, invoices, PDFs and payments. They can't change anything yet.</p>
-      <ol>
+      <p>Scripts and the <code>tinvoice</code> command-line client can read your clients, projects, invoices, PDFs and payments. They can't change anything yet.</p>
+
+      <h3>Set up the command-line client</h3>
+      <ol class="steps">
         <li>In <a href="/settings/tokens">Settings → API tokens</a>, create a token named after the computer or script that will use it. Copy it straight away: it's shown only once.</li>
-        <li>Download the <code>tinvoice</code> program for your computer (macOS, Windows or Linux) from the project's GitHub release page and put it on your PATH.</li>
-        <li>Run <code>tinvoice login</code>. Give your server's address (the one you open in the browser) and paste the token.</li>
+        <li>Download <code>tinvoice</code> for your computer (macOS, Windows or Linux) from the project's <a href="https://github.com/trevorwinser/tinvoice/releases/latest" rel="noopener noreferrer">latest release</a> and unpack it. To type just <code>tinvoice</code> from any folder, put it on your PATH. Otherwise run it from its folder: <code>./tinvoice</code> on macOS and Linux, <code>.\tinvoice.exe</code> in Windows PowerShell.</li>
+        <li>Run <code>tinvoice login --url</code> followed by your server's address, the one you open in the browser, e.g. <code>tinvoice login --url http://nas.local:8080</code>.</li>
+        <li>When it asks for the API token, paste it and press Enter. What you paste isn't shown. It checks the token, answers “Signed in to …”, and saves the address and token so you don't need them again.</li>
       </ol>
-      <p>Then, for example:</p>
+      <p>If nothing happens after you press Enter, check that the address works in your browser from the same computer.</p>
+
+      <h3>Commands</h3>
       <ul>
-        <li><code>tinvoice invoices list --status unpaid</code>: what's still owed. Add <code>--client ACME</code> or <code>--project WEB</code> to narrow it.</li>
+        <li><code>tinvoice invoices list --status unpaid</code>: what's still owed. Add <code>--client ACME</code> or <code>--project WEB</code> to narrow it, or <code>--status overdue</code> for what's late.</li>
         <li><code>tinvoice invoices get ACME-2026-1</code>: an invoice's lines, totals and payments.</li>
         <li><code>tinvoice invoices pdf ACME-2026-1</code>: saves the PDF, exactly as issued.</li>
         <li><code>tinvoice payments list --from 2026-01-01</code>: payments this year.</li>
+        <li><code>tinvoice clients list</code> and <code>tinvoice projects list</code>: your clients and projects, with their codes.</li>
       </ul>
-      <p>Add <code>--json</code> to any of them for output a script can read, and run <code>tinvoice help</code> for every option. Scripts can also call the API directly at <code>/api/v1/</code> on your server, sending the token as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+      <p>Add <code>--json</code> to any of them for output a script can read. <code>tinvoice help</code> lists every command, and <code>tinvoice help invoices list</code> (or <code>tinvoice invoices list --help</code>) shows a command's options with examples.</p>
+
+      <h3>Call the API directly</h3>
+      <p>Send the token in the header <code>Authorization: Bearer &lt;token&gt;</code> to these addresses on your server. Every answer is JSON.</p>
+      <table class="stack">
+        <thead><tr><th>GET</th><th>Returns</th></tr></thead>
+        <tbody>
+          <tr><td data-label="GET"><code>/api/v1/token</code></td><td data-label="Returns">the token in use: name, expiry, and the server's version</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/clients</code></td><td data-label="Returns">clients; <code>?archived=true</code> includes archived ones, <code>?q=</code> searches</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/clients/{id}</code></td><td data-label="Returns">one client, with its projects</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/projects</code></td><td data-label="Returns">projects; <code>?client=</code> and <code>?archived=true</code></td></tr>
+          <tr><td data-label="GET"><code>/api/v1/projects/{id}</code></td><td data-label="Returns">one project</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/invoices</code></td><td data-label="Returns">invoices; <code>?status= &amp;client= &amp;project= &amp;po= &amp;from= &amp;to= &amp;q= &amp;sort=</code></td></tr>
+          <tr><td data-label="GET"><code>/api/v1/invoices/{id}</code></td><td data-label="Returns">one invoice, with lines, totals and payments</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/invoices/by-number?number=</code></td><td data-label="Returns">the same, found by invoice number</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/invoices/{id}/pdf</code></td><td data-label="Returns">a finalized invoice's PDF</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/invoices/{id}/payments</code></td><td data-label="Returns">an invoice's payments</td></tr>
+          <tr><td data-label="GET"><code>/api/v1/payments</code></td><td data-label="Returns">payments; <code>?from= &amp;to= &amp;client=</code></td></tr>
+        </tbody>
+      </table>
+      <p>For example, with curl (type <code>curl.exe</code> in Windows PowerShell):</p>
+      <pre class="mono">curl -H "Authorization: Bearer tinv_…" http://nas.local:8080/api/v1/invoices?status=unpaid</pre>
+      <p>Client and project filters take an id, a code or a name; dates are YYYY-MM-DD. Errors come back as <code>{"error": {"code": …, "message": …}}</code> with a matching HTTP status, e.g. 401 for a missing, wrong, expired or revoked token.</p>
       <p>Anyone with a token can read all your data, so revoke tokens you no longer use. The tokens list shows when each one was last used.</p>
     </section>
 

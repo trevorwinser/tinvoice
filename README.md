@@ -139,18 +139,19 @@ The container runs as UID/GID 568, has a built-in health check (`/tinvoice healt
 
 ## Command-line client and API
 
-The same `tinvoice` program is also a command-line client that reads your server over its API (read-only for now). Download it for macOS, Linux or Windows from the [latest release](https://github.com/trevorwinser/tinvoice/releases/latest), unpack it and put it on your PATH. On macOS, if Gatekeeper blocks it, run `xattr -d com.apple.quarantine tinvoice` once.
+The same `tinvoice` program is also a command-line client that reads your server over its API (read-only for now). Download it for macOS, Linux or Windows from the [latest release](https://github.com/trevorwinser/tinvoice/releases/latest), unpack it and put it on your PATH (or run it from its folder: `./tinvoice`, or `.\tinvoice.exe` in Windows PowerShell). On macOS, if Gatekeeper blocks it, run `xattr -d com.apple.quarantine tinvoice` once.
 
 ```sh
-tinvoice login                      # asks for the server address and an API token
+tinvoice login --url http://nas.local:8080   # then paste the API token (it isn't shown) and press Enter
 tinvoice invoices list --status unpaid
 tinvoice invoices get ACME-2026-1
 tinvoice invoices pdf ACME-2026-1   # saves ACME-2026-1.pdf
 tinvoice payments list --from 2026-01-01 --json
-tinvoice help                       # every command and option
+tinvoice help                       # every command, with examples
+tinvoice help invoices list         # one command's options and examples (or: tinvoice invoices list --help)
 ```
 
-Create the token in the app under **Settings → API tokens**. The CLI takes the server and token from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (written by `tinvoice login`). Scripts can call the API directly at `/api/v1/` with `Authorization: Bearer <token>`; see [design §8.4](docs/design.md#84-api-m13-issue-22) for the endpoints.
+Create the token in the app under **Settings → API tokens**. The CLI takes the server and token from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (written by `tinvoice login`). Scripts can call the API directly at `/api/v1/` with `Authorization: Bearer <token>`, e.g. `curl -H "Authorization: Bearer $TOKEN" http://nas.local:8080/api/v1/invoices`; the in-app **Help → API and command line** lists the endpoints, and [design §8.4](docs/design.md#84-api-m13-issue-22) has the details.
 
 In the container nothing changes: the image still runs the server (`tinvoice server`; the old `serve` still works).
 

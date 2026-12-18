@@ -140,7 +140,7 @@ func TestLoginAndCredentials(t *testing.T) {
 	host := strings.TrimPrefix(w.srv.URL, "http://")
 	code, out, errOut := w.run(t, nil, host+"/\n"+w.token+"\n", "login")
 	wantOK(t, code, out, errOut)
-	has(t, out, "Server URL: ", "Signed in to "+w.srv.URL+" (tinvoice 9.9.9) with the token “test laptop”.")
+	has(t, out, "Server URL: ", "Signed in to "+w.srv.URL+" with the token “test laptop”. The server runs tinvoice 9.9.9.", "Checking the token", "isn't shown", "Next, try")
 	b, err := os.ReadFile(cfgPath)
 	if err != nil {
 		t.Fatal(err)
@@ -249,16 +249,60 @@ func TestCommands(t *testing.T) {
 		{[]string{"invoices", "get", "999"}, 1, `no invoice has the number or id "999"`},
 		{[]string{"invoices", "list", "--status", "late"}, 1, "status must be one of"},
 		{[]string{"invoices", "list", "--client", "nobody"}, 1, `no client has the code or name "nobody"`},
-		{[]string{"invoices", "get"}, 2, "takes 1 argument"},
+		{[]string{"invoices", "get"}, 2, "say which invoice"},
+		{[]string{"invoices", "get", "A", "B"}, 2, "give one invoice, not 2: A B"},
 		{[]string{"invoices", "frob"}, 2, `unknown command "invoices frob"`},
 		{[]string{"invoices"}, 2, "say what to do"},
-		{[]string{"clients", "list", "--bogus"}, 2, "flag provided but not defined"},
+		{[]string{"clients", "list", "--bogus"}, 2, "unknown flag --bogus\nRun \"tinvoice help clients list\""},
 		{[]string{"payments", "list", "--invoice", "X", "--from", "2026-01-01"}, 2, "can't be combined"},
 	} {
 		code, _, errOut := w.run(t, env, "", c.args...)
 		if code != c.code || !strings.Contains(errOut, c.msg) {
 			t.Errorf("%v: exit %d, stderr %q; want %d and %q", c.args, code, errOut, c.code, c.msg)
 		}
+	}
+}
+
+// Every command has help, through --help/-h or Help, with examples; asking
+// for it exits 0 and needs no server.
+func TestHelp(t *testing.T) {
+	for _, topic := range []string{"login", "logout", "clients", "clients list", "projects list",
+		"invoices", "invoices list", "invoices get", "invoices pdf", "payments", "payments list"} {
+		h, ok := Help(topic)
+		if !ok || !strings.Contains(h, "Usage: tinvoice ") || !strings.Contains(h, "Example") {
+			t.Errorf("Help(%q) = %v, %q", topic, ok, h)
+		}
+	}
+	if _, ok := Help("nothing"); ok {
+		t.Error(`Help("nothing") found a topic`)
+	}
+	inv, _ := Help("invoices")
+	has(t, inv, "tinvoice invoices list", "tinvoice invoices get", "tinvoice invoices pdf",
+		"newest (the default), oldest, due, number, client or", "overdue", "--json")
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"invoices", "--help"}, "Usage: tinvoice invoices pdf"},
+		{[]string{"invoices", "list", "-h"}, "--sort KEY"},
+		{[]string{"invoices", "get", "--help"}, "tinvoice invoices get ACME-2026-1"},
+		{[]string{"payments", "list", "--from", "x", "--help"}, "--invoice NUMBER"},
+		{[]string{"login", "--help"}, "isn't\n     shown"},
+	} {
+		var out, errb strings.Builder
+		code := Run(context.Background(), c.args[0], c.args[1:], Env{
+			Getenv: func(string) string { return "" }, Stdout: &out, Stderr: &errb,
+			HomeDir: func() (string, error) { return t.TempDir(), nil },
+		})
+		want := strings.ReplaceAll(c.want, `\n`, "\n")
+		if code != 0 || errb.Len() != 0 || !strings.Contains(out.String(), want) {
+			t.Errorf("%v: exit %d, stderr %q, stdout missing %q:\n%s", c.args, code, errb.String(), want, out.String())
+		}
+	}
+	// --help after -- is an argument, not a request for help.
+	if wantsHelp([]string{"--", "--help"}) {
+		t.Error("wantsHelp counted --help after --")
 	}
 }
 

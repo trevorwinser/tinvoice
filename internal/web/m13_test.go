@@ -28,7 +28,8 @@ func createToken(t *testing.T, b *browser, name, expires string) string {
 	if tok == "" {
 		t.Fatalf("no token on the page:\n%s", r.body)
 	}
-	contains(t, r, "Copy it now", "tinvoice login --url "+b.e.srv.URL)
+	contains(t, r, "Copy it now", "tinvoice login --url "+b.e.srv.URL, ".\\tinvoice.exe",
+		"/api/v1/invoices", "tinvoice help", `href="/help#api"`)
 	return tok
 }
 
