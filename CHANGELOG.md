@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
 ### Added
 
 - **API tokens** (#22): create and revoke tokens under Settings → API tokens. A token is shown once; tinvoice stores only a fingerprint of it, and lists when each was last used. Tokens expire after 1 year by default (or 90 or 30 days, or never).
