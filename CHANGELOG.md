@@ -6,6 +6,18 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **API tokens** (#22): create and revoke tokens under Settings → API tokens. A token is shown once; tinvoice stores only a fingerprint of it, and lists when each was last used. Tokens expire after 1 year by default (or 90 or 30 days, or never).
+- **Read-only API** under `/api/v1` on the app's own port, with `Authorization: Bearer <token>`: clients, projects, invoices (with the list filters, and lookup by number), invoice details with lines and payments, invoice PDFs, and payments. JSON, with names beside ids and amounts as exact decimal strings.
+- **Command-line client** in the same program: `tinvoice login`, `clients list`, `projects list`, `invoices list|get|pdf`, `payments list`, as tables or `--json`. It reads the server and token from `--url`/`--token`, `TINVOICE_URL`/`TINVOICE_API_TOKEN`, or `~/.config/tinvoice/config.json`.
+- **CLI help** (#28): `tinvoice help` lists every command with examples; `tinvoice help COMMAND` or `tinvoice COMMAND --help` shows a command's options, their accepted values and examples. Mistakes print a short message and where to find help.
+- Each release now includes the program for macOS (Apple silicon and Intel), Linux (amd64, arm64) and Windows.
+
+### Changed
+
+- The server command is now `tinvoice server`. `tinvoice serve` and plain `tinvoice` still start it, so the container needs no change.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added

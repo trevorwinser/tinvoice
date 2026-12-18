@@ -46,6 +46,8 @@ func flash(r *http.Request) string {
 		return "Project archived. It's no longer offered for new invoices; its invoices are kept."
 	case "projectrestored":
 		return "Project restored."
+	case "tokenrevoked":
+		return "Token revoked. Anything using it can no longer read your data."
 	case "deleted":
 		return "Draft deleted."
 	case "finalized":

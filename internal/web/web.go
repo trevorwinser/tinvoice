@@ -110,6 +110,9 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /help", s.authed(s.helpPage("help")))
 	mux.Handle("GET /help/acceptance", s.authed(s.helpPage("acceptance")))
 	mux.Handle("POST /settings/account/password", s.authed(s.changePassword))
+	mux.Handle("GET /settings/tokens", s.authed(s.tokensPage))
+	mux.Handle("POST /settings/tokens", s.authed(s.tokenCreate))
+	mux.Handle("POST /settings/tokens/{id}/revoke", s.authed(s.tokenRevoke))
 
 	mux.Handle("GET /clients", s.authed(s.clientsList))
 	mux.Handle("GET /clients/new", s.authed(s.clientNew))
@@ -151,11 +154,18 @@ func (s *server) routes() http.Handler {
 			"This form was submitted from another website, so tinvoice refused it.")
 	}))
 
-	// Outermost first: recover → log → headers → CSRF → session → setup guard.
-	var h http.Handler = mux
-	h = s.setupGuard(h)
-	h = s.loadSession(h)
-	h = csrf.Handler(h)
+	// Outermost first: recover → log → headers → then either the API
+	// (bearer tokens only) or the app: CSRF → session → setup guard.
+	var app http.Handler = mux
+	app = s.setupGuard(app)
+	app = s.loadSession(app)
+	app = csrf.Handler(app)
+
+	top := http.NewServeMux()
+	top.Handle("/api/", s.apiRoutes())
+	top.Handle("/", app)
+
+	var h http.Handler = top
 	h = securityHeaders(h)
 	h = s.logRequests(h)
 	h = s.recoverPanics(h)

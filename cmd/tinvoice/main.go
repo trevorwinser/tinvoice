@@ -1,11 +1,7 @@
 // Command tinvoice is a small, self-hosted invoicing app.
 //
-// Usage:
-//
-//	tinvoice [serve]         run the web server (the default)
-//	tinvoice healthcheck     probe the running server; exit 0 if healthy
-//	tinvoice reset-password  set a new password for the account
-//	tinvoice version         print the version
+// Run `tinvoice help` for the commands: the server, its maintenance
+// commands, and the client commands that read a server over its API.
 package main
 
 import (
@@ -17,9 +13,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
+
+	"github.com/trevorwinser/tinvoice/internal/cli"
 	"github.com/trevorwinser/tinvoice/internal/config"
 	"github.com/trevorwinser/tinvoice/internal/store"
 	"github.com/trevorwinser/tinvoice/internal/web"
@@ -41,8 +43,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 	if len(args) > 0 {
 		cmd = args[0]
 	}
+	if slices.Contains(cli.Commands, cmd) {
+		return cli.Run(ctx, cmd, args[1:], cli.Env{
+			Getenv: getenv, Stdin: stdin, Stdout: stdout, Stderr: stderr,
+			HomeDir: homeDir(getenv), ReadSecret: readSecret(stdin), Version: version,
+		})
+	}
+	if t, ok := serverHelp[cmd]; ok && len(args) > 1 && wantsHelp(args[1:]) {
+		fmt.Fprint(stdout, t)
+		return 0
+	}
 	switch cmd {
-	case "serve":
+	case "server", "serve":
 		return serve(ctx, getenv, stdout, stderr)
 	case "healthcheck":
 		return healthcheck(getenv, stderr)
@@ -52,23 +64,132 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		fmt.Fprintln(stdout, "tinvoice", version)
 		return 0
 	case "help", "--help", "-h":
-		fmt.Fprint(stdout, usage)
-		return 0
+		return help(args[1:], stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "tinvoice: unknown command %q\n\n%s", cmd, usage)
+		fmt.Fprintf(stderr, "tinvoice: unknown command %q\nRun \"tinvoice help\" to see the commands.\n", strings.Join(args, " "))
 		return 2
 	}
 }
 
-const usage = `Usage:
-  tinvoice [serve]         run the web server (the default)
-  tinvoice healthcheck     probe the running server; exit 0 if healthy
-  tinvoice reset-password  set a new password for the account
-                           (prompts; or pass --password-stdin)
-  tinvoice version         print the version
+// wantsHelp reports whether args ask for help.
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "-h" || a == "-help" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
 
-Configuration comes from environment variables; see docs/design.md §9.
+// help prints the overview, or one command's help.
+func help(topic []string, stdout, stderr io.Writer) int {
+	if len(topic) == 0 {
+		fmt.Fprint(stdout, usage)
+		return 0
+	}
+	name := strings.Join(topic, " ")
+	if t, ok := serverHelp[name]; ok {
+		fmt.Fprint(stdout, t)
+		return 0
+	}
+	if t, ok := cli.Help(name); ok {
+		fmt.Fprint(stdout, t)
+		return 0
+	}
+	fmt.Fprintf(stderr, "tinvoice help: no command %q\nRun \"tinvoice help\" to see the commands.\n", name)
+	return 2
+}
+
+const usage = `tinvoice runs your invoicing server, and is also a command-line client
+that reads your invoices from it.
+
+Usage: tinvoice COMMAND [ARGUMENTS] [FLAGS]
+
+` + cli.Overview + `
+Server commands:
+  server           run the web server (the default; "serve" also works)
+  healthcheck      check that the server is up; exit 0 if healthy
+  reset-password   set a new password for the account
+  version          print the version
+  help [COMMAND]   show this help, or a command's flags and examples
+
+` + cli.Examples + `
+Run "tinvoice help COMMAND" or "tinvoice COMMAND --help" for a command's
+flags and more examples, e.g. "tinvoice help invoices list".
+
+To use the client commands, create an API token in tinvoice under
+Settings → API tokens, then run "tinvoice login --url ADDRESS", where
+ADDRESS is the one you open in the browser.
 `
+
+// serverHelp is the help for the server commands.
+var serverHelp = map[string]string{
+	"server": `Usage: tinvoice [server]
+
+Runs the web server; "serve" also works. It's what runs when no command is
+given. The configuration comes from environment variables, such as
+TINVOICE_ADDR (default :8080), TINVOICE_DATA_DIR and TZ; see the README.
+
+Examples:
+  tinvoice server
+  TINVOICE_ADDR=:9000 TINVOICE_DATA_DIR=./data tinvoice server
+`,
+	"healthcheck": `Usage: tinvoice healthcheck
+
+Checks that the server on this machine answers; exits 0 if it's healthy and
+1 if not. It reads the same environment variables as the server to find it.
+Docker uses it as the container's health check.
+
+Example:
+  tinvoice healthcheck && echo healthy
+`,
+	"reset-password": `Usage: tinvoice reset-password [--password-stdin]
+
+Sets a new password for the account and signs out every browser. Run it
+where the server's data is, e.g. inside the container. It asks for the new
+password twice, or reads it from standard input with --password-stdin.
+
+Examples:
+  docker exec -it tinvoice tinvoice reset-password
+  echo "$NEW_PASSWORD" | tinvoice reset-password --password-stdin
+`,
+	"version": `Usage: tinvoice version
+
+Prints the version.
+
+Example:
+  tinvoice version
+`,
+}
+
+func init() { serverHelp["serve"] = serverHelp["server"] }
+
+// homeDir finds the home folder from the environment, as os.UserHomeDir
+// does, but through getenv so tests control it.
+func homeDir(getenv func(string) string) func() (string, error) {
+	return func() (string, error) {
+		v := "HOME"
+		if runtime.GOOS == "windows" {
+			v = "USERPROFILE"
+		}
+		if h := getenv(v); h != "" {
+			return h, nil
+		}
+		return "", fmt.Errorf("%s is not set", v)
+	}
+}
+
+// readSecret reads a token without echoing it when stdin is a terminal.
+func readSecret(stdin io.Reader) func(string) (string, bool, error) {
+	return func(string) (string, bool, error) {
+		f, ok := stdin.(*os.File)
+		if !ok || !term.IsTerminal(int(f.Fd())) {
+			return "", false, nil
+		}
+		b, err := term.ReadPassword(int(f.Fd()))
+		return string(b), true, err
+	}
+}
 
 func serve(ctx context.Context, getenv func(string) string, stdout, stderr io.Writer) int {
 	cfg, err := config.Load(getenv)

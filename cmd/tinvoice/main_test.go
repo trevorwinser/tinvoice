@@ -32,6 +32,65 @@ func TestVersionAndUnknownCommand(t *testing.T) {
 	}
 }
 
+func TestHelpAndClientCommands(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"help"}, envMap(nil), nil, &out, &errb); code != 0 {
+		t.Fatalf("help exit %d", code)
+	}
+	for _, want := range []string{"server ", "healthcheck", "reset-password", "login ", "logout",
+		"clients list", "projects list", "invoices list", "invoices get", "invoices pdf", "payments list",
+		"Examples:", "tinvoice invoices pdf ACME-2026-1 -o acme.pdf", "tinvoice help invoices list"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("help is missing %q:\n%s", want, out.String())
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		code int
+		out  string
+		err  string
+	}{
+		{[]string{"--help"}, 0, "Client commands", ""},
+		{[]string{"-h"}, 0, "Server commands", ""},
+		{[]string{"help", "invoices", "list"}, 0, "--sort KEY", ""},
+		{[]string{"help", "login"}, 0, "Settings → API tokens", ""},
+		{[]string{"help", "reset-password"}, 0, "--password-stdin", ""},
+		{[]string{"reset-password", "--help"}, 0, "docker exec", ""},
+		{[]string{"serve", "-h"}, 0, "TINVOICE_ADDR", ""},
+		{[]string{"invoices", "--help"}, 0, "tinvoice invoices pdf", ""},
+		{[]string{"help", "nothing"}, 2, "", `no command "nothing"`},
+		{[]string{"frobnicate", "x"}, 2, "", "Run \"tinvoice help\""},
+	} {
+		var o, e bytes.Buffer
+		code := run(context.Background(), c.args, envMap(nil), nil, &o, &e)
+		if code != c.code || !strings.Contains(o.String(), c.out) || !strings.Contains(e.String(), c.err) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", c.args, code, o.String(), e.String())
+		}
+	}
+	// An unknown command gets a short pointer, not the whole help.
+	var o, e bytes.Buffer
+	run(context.Background(), []string{"frobnicate"}, envMap(nil), nil, &o, &e)
+	if strings.Contains(e.String(), "Server commands") {
+		t.Errorf("unknown command printed the whole help: %q", e.String())
+	}
+	// Client commands go to the CLI, which needs a server and token.
+	errb.Reset()
+	env := envMap(map[string]string{"HOME": t.TempDir(), "USERPROFILE": t.TempDir()})
+	code := run(context.Background(), []string{"invoices", "list", "--url", "http://127.0.0.1:1"}, env, nil, &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "no API token") {
+		t.Errorf("invoices list: exit %d, stderr %q", code, errb.String())
+	}
+}
+
+// "server" is the new name for "serve"; both still run the server.
+func TestServerAlias(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := run(context.Background(), []string{"server"}, envMap(map[string]string{"TZ": "Nowhere/Land"}), nil, &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "TZ") {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+}
+
 func TestServeRejectsBadConfig(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := run(context.Background(), []string{"serve"}, envMap(map[string]string{"TZ": "Nowhere/Land"}), nil, &out, &errb)
