@@ -24,15 +24,17 @@ var (
 	ErrHasPayments   = errors.New("this invoice has payments; delete them before voiding it")
 	ErrNoClientCode  = errors.New("invoice numbers include the client's code, and this client has none yet; give it one on the client's page")
 	ErrNoProject     = errors.New("invoice numbers include a project code; choose this invoice's project first")
+	ErrNoFreeNumber  = errors.New("the next invoice numbers are all used already; raise the next number in Settings → Invoicing")
 	ErrNoProjectCode = errors.New("invoice numbers include the project's code, and this project has none yet; give it one on the project's page")
 )
 
-// ErrNumberTaken means the next number in the sequence is already on an
-// invoice, which only happens after "Next number" was set lower by hand.
-type ErrNumberTaken struct{ Number string }
+// maxSkip bounds how many used numbers a finalize steps over.
+const maxSkip = 100000
 
-func (e ErrNumberTaken) Error() string {
-	return fmt.Sprintf("invoice number %s is already used; raise the next number in Settings → Invoicing (or on the client's page, for per-client numbers)", e.Number)
+func numberUsed(ctx context.Context, q querier, number string) (bool, error) {
+	var used int
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM invoices WHERE number = ?", number).Scan(&used)
+	return used > 0, err
 }
 
 // querier is what both *sql.DB and *sql.Tx offer for reading.
@@ -151,13 +153,22 @@ func (db *DB) Finalize(ctx context.Context, id int64, now time.Time, pdfDir stri
 	if err != nil {
 		return inv, err
 	}
-	number := format.Format(seq, inv.IssueDate, client.Code, project.Code)
-	var used int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM invoices WHERE number = ?", number).Scan(&used); err != nil {
-		return inv, err
-	}
-	if used > 0 {
-		return inv, ErrNumberTaken{number}
+	// Numbers already on an invoice are skipped: imported invoices keep
+	// their own numbers, and "Next number" may have been set back by hand.
+	var number string
+	for tries := 0; ; tries++ {
+		number = format.Format(seq, inv.IssueDate, client.Code, project.Code)
+		used, err := numberUsed(ctx, tx, number)
+		if err != nil {
+			return inv, err
+		}
+		if !used {
+			break
+		}
+		if tries == maxSkip {
+			return inv, ErrNoFreeNumber
+		}
+		seq++
 	}
 	if err := setNextSeq(ctx, tx, key, seq+1); err != nil {
 		return inv, err

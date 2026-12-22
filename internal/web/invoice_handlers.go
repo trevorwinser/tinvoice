@@ -179,7 +179,8 @@ func (s *server) renderInvoiceForm(w http.ResponseWriter, r *http.Request, statu
 
 // parseInvoiceForm reads and checks the draft form. It returns the draft
 // (valid only when errs is empty), what was typed, and the line rows.
-func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentClient, currentProject int64) (store.Draft, invoiceForm, []lineRow, formErrors, error) {
+// currency, when not "", replaces the client's (imports keep their own).
+func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentClient, currentProject int64, currency string) (store.Draft, invoiceForm, []lineRow, formErrors, error) {
 	e := formErrors{}
 	f := invoiceForm{
 		ClientID:      strings.TrimSpace(r.PostFormValue("client_id")),
@@ -213,6 +214,13 @@ func (s *server) parseInvoiceForm(r *http.Request, st store.Settings, currentCli
 		default:
 			d.ClientID = c.ID
 			cur, terms = effective(c, st)
+		}
+	}
+	if currency != "" {
+		if c, ok := money.Lookup(currency); ok {
+			cur = c
+		} else {
+			e["currency"] = fmt.Sprintf("%q isn't a currency tinvoice knows; use a code like USD or EUR.", currency)
 		}
 	}
 	d.Currency = cur.Code
@@ -400,7 +408,7 @@ func (s *server) saveDraft(w http.ResponseWriter, r *http.Request, id, currentCl
 		s.serverError(w, r, err)
 		return
 	}
-	d, f, rows, e, err := s.parseInvoiceForm(r, st, currentClient, currentProject)
+	d, f, rows, e, err := s.parseInvoiceForm(r, st, currentClient, currentProject, "")
 	if err != nil {
 		s.serverError(w, r, err)
 		return

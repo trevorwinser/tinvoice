@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -35,7 +37,7 @@ type Env struct {
 }
 
 // Commands are the CLI's top-level commands.
-var Commands = []string{"login", "logout", "clients", "projects", "invoices", "payments"}
+var Commands = []string{"login", "logout", "clients", "projects", "invoices", "payments", "import"}
 
 // Run runs one client command (cmd is one of Commands) and returns the
 // exit status: 0 done, 1 failed, 2 bad usage.
@@ -101,8 +103,13 @@ func (e *Env) dispatch(ctx context.Context, cmd, sub string, args []string) erro
 		return e.invoicesPDF(ctx, args)
 	case "payments list":
 		return e.paymentsList(ctx, args)
+	case "import harvest":
+		return e.importHarvest(ctx, args)
 	}
 	if sub == "" {
+		if cmd == "import" {
+			return usageError("say where from, e.g. \"tinvoice import harvest FILE...\"")
+		}
 		return usageError("say what to do, e.g. \"tinvoice " + cmd + " list\"")
 	}
 	return usageError(fmt.Sprintf("unknown command %q", cmd+" "+sub))
@@ -182,18 +189,50 @@ type APIError struct {
 	api.ErrorBody
 }
 
-func (a *APIError) Error() string { return a.Message }
+func (a *APIError) Error() string {
+	if len(a.Fields) <= 1 {
+		return a.Message // one field's problem is already the message
+	}
+	keys := make([]string, 0, len(a.Fields))
+	for k := range a.Fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString(strings.TrimSuffix(a.Message, "."))
+	for _, k := range keys {
+		fmt.Fprintf(&b, "\n    %s: %s", k, a.Fields[k])
+	}
+	return b.String()
+}
 
 // do sends a GET to path (under /api/v1) and returns the response, which
 // the caller closes. Error answers become *APIError.
 func (c *conn) do(ctx context.Context, path string, q url.Values) (*http.Response, error) {
+	return c.send(ctx, http.MethodGet, path, q, nil)
+}
+
+// send sends a request with an optional JSON body; error answers become
+// *APIError.
+func (c *conn) send(ctx context.Context, method, path string, q url.Values, body any) (*http.Response, error) {
 	u := c.creds.URL + api.Version + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, rd)
 	if err != nil {
 		return nil, fmt.Errorf("bad server URL %q (from %s): %w", c.creds.URL, c.creds.URLSource, err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.creds.Token)
 	req.Header.Set("User-Agent", "tinvoice-cli/"+c.e.Version)
@@ -206,9 +245,9 @@ func (c *conn) do(ctx context.Context, path string, q url.Values) (*http.Respons
 	}
 	defer resp.Body.Close()
 	ae := &APIError{Status: resp.StatusCode}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	var envelope api.Error
-	if json.Unmarshal(body, &envelope) == nil && envelope.Error.Message != "" {
+	if json.Unmarshal(answer, &envelope) == nil && envelope.Error.Message != "" {
 		ae.ErrorBody = envelope.Error
 	} else {
 		ae.Code = "http_" + fmt.Sprint(resp.StatusCode)
@@ -218,6 +257,19 @@ func (c *conn) do(ctx context.Context, path string, q url.Values) (*http.Respons
 		ae.Message += fmt.Sprintf(" (token from %s; run `tinvoice login` to save a new one)", c.creds.TokenSource)
 	}
 	return nil, ae
+}
+
+// post POSTs body as JSON to path and decodes the answer into out.
+func (c *conn) post(ctx context.Context, path string, body, out any) error {
+	resp, err := c.send(ctx, http.MethodPost, path, nil, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("read the server's answer: %w", err)
+	}
+	return nil
 }
 
 // get GETs path and decodes the JSON answer into out.

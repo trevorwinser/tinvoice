@@ -28,6 +28,7 @@
 {{else if $inv.VoidedAt}}
 <div class="alert info">Voided on {{date $inv.VoidedAt}}: <span class="pre-line">{{$inv.VoidReason}}</span></div>
 {{end}}
+{{with $inv.ImportedFrom}}<div class="alert info">Imported from {{template "source" .}} on {{date $inv.CreatedAt}}, with its original number, dates and payments. Its PDF was made by tinvoice from the imported details, so it can look different from the one you sent.</div>{{end}}
 
 <section class="card">
   <dl class="details">
@@ -257,6 +258,8 @@
 </section>
 {{end}}
 
+{{define "source"}}{{if eq . "harvest"}}Harvest{{else if eq . "api"}}the API{{else}}{{.}}{{end}}{{end}}
+
 {{define "send-record"}}
 <section class="card" id="send">
   <h2>Send record</h2>
@@ -271,7 +274,11 @@
     {{end}}
     {{with .SentSubject}}<dt>Subject</dt><dd>{{.}}</dd>{{end}}
     {{end}}
+    {{if .ImportedFrom}}
+    <dt>Sent</dt><dd>{{date .SentAt}}, as recorded in {{template "source" .ImportedFrom}}</dd>
+    {{else}}
     <dt>Sent</dt><dd>{{datetime .SentAt}}, {{if eq .SentMethod "checklist"}}via the checklist{{else}}marked by hand{{end}}</dd>
+    {{end}}
   </dl>
   <p class="hint">Follow-ups, such as payment reminders, are replies in the Gmail thread.</p>
 </section>

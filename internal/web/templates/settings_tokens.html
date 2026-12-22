@@ -31,15 +31,16 @@
 
     <section class="card">
       <h2>API tokens</h2>
-      <p class="muted">A token lets a script or the <code>tinvoice</code> command-line tool read your clients, projects, invoices, PDFs and payments over the API. Tokens can only read for now; they can't change anything. Anyone with a token can read your data, so revoke any you no longer use.</p>
+      <p class="muted">A token lets a script or the <code>tinvoice</code> command-line tool read your clients, projects, invoices, PDFs and payments over the API. A read-only token can't change anything; a read-and-write token can also import invoices and add clients, projects, drafts and payments. Anyone with a token can read your data, so revoke any you no longer use.</p>
       {{if .Data.Tokens}}
       <table class="stack">
-        <thead><tr><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Token</th><th>Access</th><th>Created</th><th>Last used</th><th>Expires</th><th>Status</th><th></th></tr></thead>
         <tbody>
         {{range .Data.Tokens}}
         <tr>
           <td data-label="Name">{{.Name}}</td>
           <td data-label="Token" class="mono">{{.Prefix}}…</td>
+          <td data-label="Access">{{if eq .Scope "write"}}Read and write{{else}}Read only{{end}}</td>
           <td data-label="Created">{{date .CreatedAt}}</td>
           <td data-label="Last used">{{with .LastUsedAt}}{{datetime .}}{{else}}<span class="muted">never</span>{{end}}</td>
           <td data-label="Expires">{{with .ExpiresAt}}{{date .}}{{else}}<span class="muted">never</span>{{end}}</td>
@@ -69,6 +70,15 @@
           <input type="text" id="name" name="name" value="{{.Form.name}}" maxlength="100" required autocomplete="off">
           <span class="hint">Where it's used, e.g. “MacBook” or “Monthly report script”.</span>
           {{template "field-error" .Errors.name}}
+        </div>
+        <div class="field{{if .Errors.scope}} has-error{{end}}">
+          <label for="scope">Access</label>
+          <select id="scope" name="scope">
+            {{$sc := .Form.scope}}
+            {{range .Data.Scopes}}<option value="{{.Key}}"{{if eq .Key $sc}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          <span class="hint">Choose read and write only for a script or computer that imports invoices or creates them.</span>
+          {{template "field-error" .Errors.scope}}
         </div>
         <div class="field{{if .Errors.expires}} has-error{{end}}">
           <label for="expires">Expires after</label>

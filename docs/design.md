@@ -197,6 +197,7 @@ CREATE TABLE invoices (
   sent_method      TEXT CHECK (sent_method IN ('checklist','manual')),
   voided_at        TEXT,
   void_reason      TEXT NOT NULL DEFAULT '',
+  imported_from    TEXT NOT NULL DEFAULT '',           -- migration 0007: 'harvest', 'api'…; '' if made here (§8.4)
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL
 );
@@ -230,7 +231,7 @@ CREATE TABLE api_tokens (                              -- migration 0006
   token_hash    BLOB NOT NULL UNIQUE,                  -- sha256 of the token; the token is shown once
   prefix        TEXT NOT NULL,                         -- first characters ("tinv_ab12cd"), to recognise it
   kind          TEXT NOT NULL DEFAULT 'personal',      -- 'personal' (Settings); 'access' reserved for token exchange
-  scope         TEXT NOT NULL DEFAULT 'read',          -- 'read' now; 'write' reserved for M14
+  scope         TEXT NOT NULL DEFAULT 'read',          -- 'read' or 'write' (M14)
   parent_id     INTEGER REFERENCES api_tokens(id),     -- the personal token an access token was minted from
   created_at    TEXT NOT NULL,
   last_used_at  TEXT,                                  -- updated at most once a minute
@@ -311,7 +312,7 @@ overdue = status ∈ {sent, partially_paid} && due_date < today && balance > 0  
 - **Per-client numbers:** `{CLIENT}` puts the client's code into the number (e.g. `{CLIENT}-{YYYY}-{SEQ:3}` → `ACME-2026-001`), and each client then has its own sequence (`client_id` = the client's ID; otherwise 0). Codes are 2–10 letters or digits, stored uppercase and unique, so numbers can't collide between clients. With `{CLIENT}` in the format a client needs a code to be saved, and an invoice for a client without one can't be finalized (the confirmation page links to the client). A code is locked once the client has a finalized invoice, so issued numbers keep their meaning and a freed code can't be reused into a clash.
 - **Per-project numbers:** `{PROJECT}` puts the project's code into the number (e.g. `{CLIENT}-{PROJECT}-{SEQ}` → `ACME-WEB-1`), and each project then has its own sequence (`project_id` = the project's ID). It requires `{CLIENT}`, because project codes are unique only within a client. An invoice without a project, or whose project has no code, can't be finalized; the confirmation page links to the draft or the project. Project codes lock like client codes. The project's name is frozen in the snapshot at finalize; the PO # is an invoice column, so it is fixed once the invoice is.
 - Finalizing runs in a single `BEGIN IMMEDIATE` transaction: read `next_seq` for the scope (default 1), format the number, write the invoice, then increment. The `UNIQUE(number)` constraint is a last line of defense.
-- Finalizing is refused for a draft with no lines or a total below zero. If the next number is already on an invoice (only possible after lowering "Next number"), it's refused with a message pointing to Settings → Invoicing, and nothing changes.
+- Finalizing is refused for a draft with no lines or a total below zero. If the next number is already on an invoice (an imported one, since M14), finalizing moves on to the first free number, and the sequence continues after it.
 - The PDF is rendered and written inside the transaction. If either fails, the transaction rolls back: the invoice stays a draft and the number stays unused. If the commit itself fails after the file is written, the file is removed.
 - The "Next number" setting (S3) edits `next_seq` for the current scope (today's year, for a yearly format). Lowering it needs an explicit confirmation, and a value whose number is already on an invoice is refused. With `{CLIENT}` the setting moves to each client's edit page, with the same checks.
 
@@ -444,9 +445,9 @@ Form posts follow post/redirect/get. Validation errors re-render the form with t
   - live totals preview, using the same rounding rules as the server, though the server's figure is always the one stored;
   - auto-ticking checklist items when steps 1 and 2 are clicked (the server records them either way).
 
-### 8.4 API (M13, issue #22)
+### 8.4 API (M13–M14, issue #22)
 
-Read-only, under `/api/v1` on the app's own port (so a reverse proxy in front of the app covers it too). Every request needs `Authorization: Bearer <token>`; tokens are made and revoked in Settings → API tokens, and only their sha256 is stored. Tokens look like `tinv_` + 43 base64url characters (256 random bits), so they're easy to spot in logs or by secret scanners. An unknown, expired or revoked token gets `401` with `WWW-Authenticate: Bearer`.
+Under `/api/v1` on the app's own port (so a reverse proxy in front of the app covers it too). Every request needs `Authorization: Bearer <token>`; tokens are made and revoked in Settings → API tokens, and only their sha256 is stored. Tokens look like `tinv_` + 43 base64url characters (256 random bits), so they're easy to spot in logs or by secret scanners. An unknown, expired or revoked token gets `401` with `WWW-Authenticate: Bearer`.
 
 | Path | Answer |
 |---|---|
@@ -458,12 +459,23 @@ Read-only, under `/api/v1` on the app's own port (so a reverse proxy in front of
 | `GET /api/v1/invoices/{id}`, `GET /api/v1/invoices/by-number?number=` | An invoice with lines, totals and payments. |
 | `GET /api/v1/invoices/{id}/pdf` | The PDF: the stored file for a finalized invoice, rendered for a draft. It doesn't tick the send checklist's download step. |
 | `GET /api/v1/invoices/{id}/payments`, `GET /api/v1/payments[?from=&to=&client=]` | Payments. |
+| `POST /api/v1/clients` | Create a client (M14). Same rules as the client form, e.g. a code when the number format has `{CLIENT}`. `201` with the client. |
+| `POST /api/v1/projects` | Create a project under `client` (id, code or name). |
+| `POST /api/v1/invoices` | Create a draft. Left out: issue date today, due date from the client's terms, PO # from the project or client, notes from the defaults. |
+| `POST /api/v1/invoices/{id}/payments` | Record a payment on a finalized, non-void invoice. Overpaying is allowed (the web form only warns). |
+| `POST /api/v1/invoices/import` | Import an issued invoice from another system (issue #21): see below. |
 
-Conventions: lists are `{"data": [...]}` so paging can be added later; amounts are decimal strings in the invoice's currency (`"1234.50"`, never floats); dates are `YYYY-MM-DD` and moments RFC 3339 UTC; names travel beside ids (`client_id` with `client_name`); errors are `{"error": {"code", "message"}}` with codes `unauthorized`, `not_found`, `bad_request`, `method_not_allowed`, `pdf_missing`, `internal`. Other methods than GET get `405`. The shapes live in `internal/api`, which the CLI shares.
+Conventions: lists are `{"data": [...]}` so paging can be added later; amounts are decimal strings in the invoice's currency (`"1234.50"`, never floats); dates are `YYYY-MM-DD` and moments RFC 3339 UTC; names travel beside ids (`client_id` with `client_name`); errors are `{"error": {"code", "message", "fields"}}` with codes `unauthorized`, `forbidden`, `not_found`, `bad_request`, `invalid`, `conflict`, `number_exists`, `method_not_allowed`, `pdf_missing`, `internal`; `fields` maps each bad field to its problem (`"lines[2].unit_price"`). Methods an endpoint doesn't take get `405`. The shapes live in `internal/api`, which the CLI shares.
+
+**Writes (M14).** A token has a scope, chosen when it's made: `read` (GET only) or `write` (also the POSTs above; a read token gets `403 forbidden`). Bodies are one JSON object; unknown fields are refused (`400`) so a typo isn't silently dropped. Writes reuse the web forms' parsers: the handler turns the JSON into form values and calls the same `parseClient`, `parseProject`, `parseInvoiceForm` and `parsePayment`, so the API can't accept what the forms refuse.
+
+**Imports.** `POST /api/v1/invoices/import` takes a draft's fields plus `number`, `currency` (default: the client's), `sent` (default true), `void_reason`, `payments`, `source` (e.g. `harvest`) and `expected_total`. `store.ImportInvoice` writes it in one transaction as an issued invoice: the number as given, totals frozen, the snapshot from today's business and client details, `finalized_at` and `sent_at` on the issue date (noon UTC), the payments, `imported_from` set (migration 0007), and a PDF rendered from it. The numbering sequences don't move. A number already used answers `409 number_exists`, so a re-run is safe. When `expected_total` is given and the lines come to a different total, nothing is imported. Archived clients and projects are accepted, since old invoices are often theirs. The invoice page says where an invoice was imported from.
+
+**Numbers after an import.** Finalize skips numbers already on an invoice: with the format `{CLIENT}-{SEQ}` and imported `LF-1`…`LF-12`, the next `LF` invoice is `LF-13`. Before, a used number stopped finalizing with an error.
 
 **Token exchange later:** the table already has `kind`, `parent_id` and per-token expiry, so a short-lived `access` token can be minted from a `personal` one (e.g. `POST /api/v1/token/exchange`) and dies with it when the parent is revoked. `APITokenByHash` already refuses a token whose parent is revoked.
 
-**CLI.** Client commands are subcommands of the same binary (`tinvoice login`, `clients list`, `projects list`, `invoices list|get|pdf`, `payments list`; tables, or `--json` for the API's JSON). The server is `tinvoice server`; `serve` and no arguments still start it, so the image's `CMD` is unchanged. The server URL and token come from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (on every OS; written by `tinvoice login` with mode 0600 after checking the token). An invoice reference is tried as a number first, then as an id (drafts have no number). Releases attach binaries for macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), built by `scripts/build-binaries.sh`.
+**CLI.** Client commands are subcommands of the same binary (`tinvoice login`, `clients list`, `projects list`, `invoices list|get|pdf`, `payments list`, `import harvest`; tables, or `--json` for the API's JSON). The server is `tinvoice server`; `serve` and no arguments still start it, so the image's `CMD` is unchanged. The server URL and token come from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (on every OS; written by `tinvoice login` with mode 0600 after checking the token). An invoice reference is tried as a number first, then as an id (drafts have no number). Releases attach binaries for macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), built by `scripts/build-binaries.sh`.
 
 ## 9. Configuration
 
@@ -486,13 +498,31 @@ The PRD's threat model (§11.3) is LAN or tunnel only, one user, never exposed d
 - **Sessions:** a 32-byte random token in cookie `tinvoice_session` (`HttpOnly`, `SameSite=Lax`, `Secure` when configured). Only the sha256 of the token is stored in the database. Logging out deletes the row, and expired rows are cleaned up hourly.
 - **CSRF:** `http.CrossOriginProtection` (Sec-Fetch-Site / Origin checks) on every request that changes data, plus `SameSite=Lax`.
 - **Login throttling:** an in-memory per-IP limiter of 5 failures per 15 minutes, then a 15-minute lockout that doubles each time, **capped at 4 hours** so failed attempts by someone else can't lock you out for days. A successful login or an app restart clears it. The client IP is the connection address; `X-Forwarded-For` is ignored because it's easy to forge, so behind a proxy all logins share one throttle (fine for one user). A wrong username takes as long as a wrong password, using a dummy hash, so it doesn't reveal which was wrong.
-- **API tokens:** 256-bit random, stored as sha256, shown once. Read-only for now. Expiry is chosen at creation (1 year by default; 90 or 30 days, or never); last use is recorded. The token page is `no-store` like every page. Over plain HTTP on a LAN a token is as exposed as the session cookie; use HTTPS (e.g. Tailscale) across untrusted networks.
+- **API tokens:** 256-bit random, stored as sha256, shown once. Read-only unless made read-and-write. Expiry is chosen at creation (1 year by default; 90 or 30 days, or never); last use is recorded. The token page is `no-store` like every page. Over plain HTTP on a LAN a token is as exposed as the session cookie; use HTTPS (e.g. Tailscale) across untrusted networks.
 - **Recovery:** `tinvoice reset-password` resets the password from the CLI (run with `docker exec -it`; `--password-stdin` for scripts), since there's no email-based reset. It signs out every session.
 - **Caching:** every page response has `Cache-Control: no-store`, since pages contain client and invoice data. Static assets are served with a content-hash `?v=` and cached as `immutable`.
 - **Uploads:** the content type is detected from the file bytes, never trusted from the browser, and the file is stored under a fixed name.
 - **Output:** `html/template` escapes everything automatically, and the CSP blocks inline scripts.
 
 ## 11. Export & backup
+
+### Harvest import (M14, issue #21)
+
+`tinvoice import harvest [--dry-run] FILE...` reads Harvest's CSV exports in `internal/harvest` and sends each invoice to the import endpoint. Harvest has two invoice reports: the **invoice report** (one row per invoice: `Issue Date, Last Payment Date, ID, PO Number, Client, Subject, Invoice Amount, Paid Amount, Balance, Subtotal, Discount, Tax, Tax2, Currency, Currency Symbol, Document Type, Client Address`) and the **line item report** (one row per line: `Invoice ID, Client, Project, Item Type, Item Description, Item Quantity, Item Unit Price, Item Amount, Item Discount, Item Tax, Item Tax2, Currency, Invoice Type, Issue Date`). Files are recognised by their columns. The invoice report is required; without the line report each invoice gets one fixed line for its subtotal. Amounts look like `"18,900.0"`; the report's currency is `United States Dollar - USD`.
+
+| Harvest | tinvoice |
+|---|---|
+| ID | The number, as is. |
+| Client | Matched by name (any case), else created with the invoice currency, the client address, and a code: the prefix its numbers share (`LF` from `LF-1`), else its initials, made unique. |
+| Project, on the lines (`[AO] Alpha-Omega`) | The invoice's project: the one its lines name most (others are reported). Matched by name within the client, else created with the bracketed code or its initials. |
+| Subject | Notes. |
+| Lines | Rate lines (quantity × unit price, no unit) when tinvoice's rounding gives Harvest's amount; otherwise, and for credits (negative amounts), fixed lines with Harvest's amount. |
+| Paid Amount, Last Payment Date | One payment of the total paid, dated the last payment (the report has no individual payments). |
+| Balance 0 with Paid < Amount | Closed in Harvest with money unpaid (e.g. transfer fees): a second payment for the rest, method `Write-off`, so it's paid. |
+| Paid > Amount | Overpaid; the payment is kept as is (balance negative). |
+| Unpaid | Sent, due after the client's payment terms (the report has no due date). |
+
+Not imported yet, and listed so they can be added by hand: invoices with a discount or tax, and document types other than standard invoices (credit notes). An invoice is checked before its client or project is created, and every invoice is sent with `expected_total`, so a mismatch is refused, not imported wrong. `--dry-run` reads the server but changes nothing.
 
 ### CSV (PRD Goal 5, D3)
 

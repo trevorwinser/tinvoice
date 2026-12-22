@@ -5,7 +5,8 @@
 // without breaking clients. Amounts are decimal strings in the invoice's
 // currency ("1234.50"), never floats. Dates are YYYY-MM-DD; moments are
 // RFC 3339 UTC. Names travel beside IDs (client_name next to client_id).
-// Errors are {"error": {"code": "...", "message": "..."}}.
+// Errors are {"error": {"code": "...", "message": "..."}}; a rejected
+// write adds "fields": {"name": "what's wrong", "lines[2].price": "..."}.
 package api
 
 import "time"
@@ -25,8 +26,9 @@ type Error struct {
 
 // ErrorBody describes what went wrong. Code is stable; Message is for people.
 type ErrorBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code    string            `json:"code"`
+	Message string            `json:"message"`
+	Fields  map[string]string `json:"fields,omitempty"` // field → problem, for CodeInvalid
 }
 
 // Error codes.
@@ -38,6 +40,11 @@ const (
 	CodePDFMissing   = "pdf_missing"
 
 	CodeMethodNotAllowed = "method_not_allowed"
+
+	CodeForbidden    = "forbidden"     // a read-only token tried to write
+	CodeInvalid      = "invalid"       // the request's fields don't pass; see Fields
+	CodeNumberExists = "number_exists" // an import's number is already used
+	CodeConflict     = "conflict"      // e.g. a code or name already taken
 )
 
 // Token describes the token making the request (GET /api/v1/token).
@@ -104,6 +111,7 @@ type InvoiceSummary struct {
 	SentAt      *time.Time `json:"sent_at"`
 	VoidedAt    *time.Time `json:"voided_at"`
 	VoidReason  string     `json:"void_reason"`
+	Imported    string     `json:"imported_from"` // e.g. "harvest"; "" if made in tinvoice
 }
 
 // Invoice is one invoice with its lines and payments.
@@ -141,4 +149,91 @@ type Payment struct {
 	Method        string    `json:"method"`
 	Note          string    `json:"note"`
 	CreatedAt     time.Time `json:"created_at"`
+}
+
+// ---------- writes (tokens with scope "write") ----------
+
+// ClientInput creates a client (POST /api/v1/clients). Code is required
+// when the invoice number format has {CLIENT}. Currency and TermsDays left
+// out mean the business defaults.
+type ClientInput struct {
+	Name           string   `json:"name"`
+	Code           string   `json:"code,omitempty"`
+	DefaultPO      string   `json:"default_po,omitempty"`
+	ContactName    string   `json:"contact_name,omitempty"`
+	Emails         []string `json:"emails,omitempty"`
+	BillingAddress string   `json:"billing_address,omitempty"`
+	TaxID          string   `json:"tax_id,omitempty"`
+	Notes          string   `json:"notes,omitempty"`
+	Currency       string   `json:"currency,omitempty"`
+	TermsDays      *int     `json:"terms_days,omitempty"`
+}
+
+// ProjectInput creates a project (POST /api/v1/projects). Client is the
+// client's id, code or name.
+type ProjectInput struct {
+	Client    string `json:"client"`
+	Name      string `json:"name"`
+	Code      string `json:"code,omitempty"`
+	DefaultPO string `json:"default_po,omitempty"`
+}
+
+// LineInput is an invoice line to save. Kind is "rate" (the default:
+// quantity × unit price) or "fixed" (unit price is the line's amount; a
+// negative one is a credit). TaxRate is a percentage, e.g. "13".
+type LineInput struct {
+	Description string `json:"description"`
+	Kind        string `json:"kind,omitempty"`
+	Quantity    string `json:"quantity,omitempty"`
+	Unit        string `json:"unit,omitempty"`
+	UnitPrice   string `json:"unit_price"`
+	TaxRate     string `json:"tax_rate,omitempty"`
+}
+
+// DiscountInput is an invoice discount: Kind "percent" (Value "10") or
+// "fixed" (Value "250.00").
+type DiscountInput struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// DraftInput creates a draft (POST /api/v1/invoices). Client and Project
+// are ids, codes or names. Left out: the issue date is today, the due date
+// follows the client's terms, the PO # is the project's or client's
+// default, and notes and terms are the business defaults.
+type DraftInput struct {
+	Client    string         `json:"client"`
+	Project   string         `json:"project,omitempty"`
+	PONumber  *string        `json:"po_number,omitempty"`
+	IssueDate string         `json:"issue_date,omitempty"`
+	DueDate   string         `json:"due_date,omitempty"`
+	Discount  *DiscountInput `json:"discount,omitempty"`
+	Notes     *string        `json:"notes,omitempty"`
+	Terms     *string        `json:"terms,omitempty"`
+	Lines     []LineInput    `json:"lines"`
+}
+
+// PaymentInput records a payment (POST /api/v1/invoices/{id}/payments).
+type PaymentInput struct {
+	PaidOn string `json:"paid_on"`
+	Amount string `json:"amount"`
+	Method string `json:"method,omitempty"`
+	Note   string `json:"note,omitempty"`
+}
+
+// InvoiceImport brings in an issued invoice from another system (POST
+// /api/v1/invoices/import), keeping its number. It's marked as sent unless
+// Sent is false, and void when VoidReason is set. Currency defaults to the
+// client's. If ExpectedTotal is given, the import is refused when tinvoice
+// works out a different total. A number already used answers 409 with code
+// "number_exists", so running an import twice is safe.
+type InvoiceImport struct {
+	DraftInput
+	Number        string         `json:"number"`
+	Currency      string         `json:"currency,omitempty"`
+	Sent          *bool          `json:"sent,omitempty"`
+	VoidReason    string         `json:"void_reason,omitempty"`
+	Source        string         `json:"source,omitempty"`
+	Payments      []PaymentInput `json:"payments,omitempty"`
+	ExpectedTotal string         `json:"expected_total,omitempty"`
 }

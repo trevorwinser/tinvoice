@@ -74,13 +74,39 @@ func (s *server) paymentAdd(w http.ResponseWriter, r *http.Request) {
 		"method":  strings.TrimSpace(r.PostFormValue("method")),
 		"note":    strings.TrimSpace(r.PostFormValue("note")),
 	}
-	errs := formErrors{}
-	p := store.Payment{InvoiceID: inv.ID, Method: form["method"], Note: form["note"]}
+	p, errs := parsePayment(form, cur, s.today())
+	p.InvoiceID = inv.ID
 
+	balance := inv.Frozen.Total - inv.Paid // finalized, so the totals are frozen
+	if len(errs) == 0 && p.Amount > balance && r.PostFormValue("confirm_over") != "1" {
+		// PRD P1: warn, and let it be saved anyway.
+		s.renderInvoicePayment(w, r, inv, nil, form, p.Amount-max(balance, 0))
+		return
+	}
+	if len(errs) > 0 {
+		s.renderInvoicePayment(w, r, inv, errs, form, 0)
+		return
+	}
+
+	_, err := s.Store.AddPayment(r.Context(), p, s.Now())
+	if s.paymentRefused(w, r, inv, err) {
+		return
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=paid#payments", inv.ID), http.StatusSeeOther)
+}
+
+// parsePayment checks a payment's paid_on, amount, method and note.
+func parsePayment(form map[string]string, cur money.Currency, today date.Date) (store.Payment, formErrors) {
+	errs := formErrors{}
+	p := store.Payment{Method: form["method"], Note: form["note"]}
 	var err error
 	if p.PaidOn, err = date.Parse(form["paid_on"]); err != nil {
 		errs["paid_on"] = "Enter the date it was paid, as YYYY-MM-DD."
-	} else if p.PaidOn.After(s.today()) {
+	} else if p.PaidOn.After(today) {
 		errs["paid_on"] = "A payment can't be dated in the future."
 	}
 	if p.Amount, err = money.ParseAmount(form["amount"], cur); err != nil || form["amount"] == "" {
@@ -94,27 +120,7 @@ func (s *server) paymentAdd(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(p.Note) > maxPaymentNote {
 		errs["note"] = fmt.Sprintf("Keep it to %d characters.", maxPaymentNote)
 	}
-
-	balance := inv.Frozen.Total - inv.Paid // finalized, so the totals are frozen
-	if len(errs) == 0 && p.Amount > balance && r.PostFormValue("confirm_over") != "1" {
-		// PRD P1: warn, and let it be saved anyway.
-		s.renderInvoicePayment(w, r, inv, nil, form, p.Amount-max(balance, 0))
-		return
-	}
-	if len(errs) > 0 {
-		s.renderInvoicePayment(w, r, inv, errs, form, 0)
-		return
-	}
-
-	_, err = s.Store.AddPayment(r.Context(), p, s.Now())
-	if s.paymentRefused(w, r, inv, err) {
-		return
-	}
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/invoices/%d?done=paid#payments", inv.ID), http.StatusSeeOther)
+	return p, errs
 }
 
 // paymentRefused answers for a draft or void invoice: up front from what

@@ -63,11 +63,21 @@ func scanAPIToken(row interface{ Scan(...any) error }) (APIToken, error) {
 	return t, nil
 }
 
-// CreateAPIToken stores a personal read token. expires may be nil (never).
-func (db *DB) CreateAPIToken(ctx context.Context, name, prefix string, hash []byte, expires *time.Time, now time.Time) (APIToken, error) {
+// Token scopes: what a token may do.
+const (
+	ScopeRead  = "read"  // GET requests only
+	ScopeWrite = "write" // also create clients, projects, drafts, payments and imports
+)
+
+// CreateAPIToken stores a personal token with scope ScopeRead or
+// ScopeWrite. expires may be nil (never).
+func (db *DB) CreateAPIToken(ctx context.Context, name, scope, prefix string, hash []byte, expires *time.Time, now time.Time) (APIToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return APIToken{}, errors.New("token name is required")
+	}
+	if scope != ScopeRead && scope != ScopeWrite {
+		return APIToken{}, fmt.Errorf("unknown token scope %q", scope)
 	}
 	var exp any
 	if expires != nil {
@@ -75,7 +85,7 @@ func (db *DB) CreateAPIToken(ctx context.Context, name, prefix string, hash []by
 	}
 	res, err := db.W.ExecContext(ctx,
 		`INSERT INTO api_tokens (name, token_hash, prefix, kind, scope, created_at, expires_at)
-		 VALUES (?, ?, ?, 'personal', 'read', ?, ?)`, name, hash, prefix, ts(now), exp)
+		 VALUES (?, ?, ?, 'personal', ?, ?, ?)`, name, hash, prefix, scope, ts(now), exp)
 	if err != nil {
 		return APIToken{}, fmt.Errorf("create API token: %w", err)
 	}

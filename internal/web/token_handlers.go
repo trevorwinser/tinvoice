@@ -24,6 +24,12 @@ var tokenExpiries = []struct {
 	{"never", "Never", 0},
 }
 
+// tokenScopes are the access choices, the first being the default.
+var tokenScopes = []struct{ Key, Label string }{
+	{store.ScopeRead, "Read only"},
+	{store.ScopeWrite, "Read and write (imports, new clients, drafts and payments)"},
+}
+
 const maxTokenName = 100
 
 type tokensData struct {
@@ -32,6 +38,7 @@ type tokensData struct {
 		Key, Label string
 		Days       int
 	}
+	Scopes   []struct{ Key, Label string }
 	NewToken string // the token just created, shown once
 	NewName  string
 	BaseURL  string // this server, for the CLI example
@@ -48,7 +55,7 @@ func (s *server) tokensData(r *http.Request) (tokensData, error) {
 		return tokensData{}, err
 	}
 	now := s.Now()
-	d := tokensData{Expiries: tokenExpiries, BaseURL: baseURL(r)}
+	d := tokensData{Expiries: tokenExpiries, Scopes: tokenScopes, BaseURL: baseURL(r)}
 	for _, t := range ts {
 		row := tokenRow{APIToken: t, State: "Active"}
 		switch {
@@ -78,13 +85,20 @@ func (s *server) tokensPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.render(w, r, http.StatusOK, "settings_tokens",
-		s.settingsView(r, "tokens", map[string]string{"expires": tokenExpiries[0].Key}, nil, d))
+		s.settingsView(r, "tokens", tokenDefaults(), nil, d))
+}
+
+func tokenDefaults() map[string]string {
+	return map[string]string{"expires": tokenExpiries[0].Key, "scope": tokenScopes[0].Key}
 }
 
 func (s *server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
-	expires := r.PostFormValue("expires")
-	form := map[string]string{"name": name, "expires": expires}
+	expires, scope := r.PostFormValue("expires"), r.PostFormValue("scope")
+	if scope == "" {
+		scope = store.ScopeRead
+	}
+	form := map[string]string{"name": name, "expires": expires, "scope": scope}
 	errs := formErrors{}
 	switch {
 	case name == "":
@@ -100,6 +114,9 @@ func (s *server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if !known {
 		errs["expires"] = "Choose when the token expires."
+	}
+	if scope != store.ScopeRead && scope != store.ScopeWrite {
+		errs["scope"] = "Choose what the token may do."
 	}
 	if len(errs) > 0 {
 		d, err := s.tokensData(r)
@@ -122,11 +139,11 @@ func (s *server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		t := now.Add(time.Duration(days) * 24 * time.Hour)
 		exp = &t
 	}
-	if _, err := s.Store.CreateAPIToken(r.Context(), name, prefix, hash, exp, now); err != nil {
+	if _, err := s.Store.CreateAPIToken(r.Context(), name, scope, prefix, hash, exp, now); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.Logger.Info("API token created", "name", name, "prefix", prefix)
+	s.Logger.Info("API token created", "name", name, "prefix", prefix, "scope", scope)
 
 	// Shown on this response only: it isn't stored, and the page isn't
 	// cached (Cache-Control: no-store on every page).
@@ -137,7 +154,7 @@ func (s *server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	d.NewToken, d.NewName = token, name
 	s.render(w, r, http.StatusOK, "settings_tokens",
-		s.settingsView(r, "tokens", map[string]string{"expires": tokenExpiries[0].Key}, nil, d))
+		s.settingsView(r, "tokens", tokenDefaults(), nil, d))
 }
 
 func (s *server) tokenRevoke(w http.ResponseWriter, r *http.Request) {

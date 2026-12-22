@@ -160,10 +160,16 @@ func TestAPIAuth(t *testing.T) {
 	// Unknown endpoints and writes.
 	apiErr(t, e.apiGet(t, tok, "/api/v1/nope"), 404, api.CodeNotFound)
 	apiErr(t, e.apiGet(t, "", "/api/v1/nope"), 401, api.CodeUnauthorized)
+	// A read-only token can't write; methods an endpoint lacks get 405.
 	req, _ = http.NewRequest("POST", e.srv.URL+"/api/v1/clients", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer "+tok)
+	if res, _ := http.DefaultClient.Do(req); res.StatusCode != http.StatusForbidden {
+		t.Errorf("POST with a read token: %d", res.StatusCode)
+	}
+	req, _ = http.NewRequest("DELETE", e.srv.URL+"/api/v1/clients", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
 	if res, _ := http.DefaultClient.Do(req); res.StatusCode != http.StatusMethodNotAllowed {
-		t.Errorf("POST: %d", res.StatusCode)
+		t.Errorf("DELETE: %d", res.StatusCode)
 	}
 }
 

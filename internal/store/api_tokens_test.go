@@ -18,14 +18,14 @@ func TestAPITokens(t *testing.T) {
 	if err != nil || len(tok) != 48 || prefix != tok[:11] || tok[:5] != "tinv_" {
 		t.Fatalf("NewAPIToken = %q %q %v", tok, prefix, err)
 	}
-	if _, err := db.CreateAPIToken(ctx, "  ", prefix, hash, nil, now); err == nil {
+	if _, err := db.CreateAPIToken(ctx, "  ", ScopeRead, prefix, hash, nil, now); err == nil {
 		t.Error("blank name accepted")
 	}
-	never, err := db.CreateAPIToken(ctx, " Laptop ", prefix, hash, nil, now)
+	never, err := db.CreateAPIToken(ctx, " Laptop ", ScopeRead, prefix, hash, nil, now)
 	if err != nil || never.Name != "Laptop" || never.Kind != "personal" || never.Scope != "read" || never.ExpiresAt != nil {
 		t.Fatalf("create = %+v %v", never, err)
 	}
-	if _, err := db.CreateAPIToken(ctx, "dup", prefix, hash, nil, now); err == nil {
+	if _, err := db.CreateAPIToken(ctx, "dup", ScopeRead, prefix, hash, nil, now); err == nil {
 		t.Error("duplicate hash accepted")
 	}
 
@@ -41,7 +41,7 @@ func TestAPITokens(t *testing.T) {
 	// Expiry.
 	_, _, h2, _ := auth.NewAPIToken()
 	exp := now.Add(30 * 24 * time.Hour)
-	short, err := db.CreateAPIToken(ctx, "CI", "tinv_x", h2, &exp, now)
+	short, err := db.CreateAPIToken(ctx, "CI", ScopeRead, "tinv_x", h2, &exp, now)
 	if err != nil || short.ExpiresAt == nil || !short.ExpiresAt.Equal(exp) {
 		t.Fatalf("create expiring = %+v %v", short, err)
 	}

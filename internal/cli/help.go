@@ -6,7 +6,7 @@ import (
 )
 
 // Overview lists the client commands, for `tinvoice help`.
-const Overview = `Client commands (read your tinvoice server over its API):
+const Overview = `Client commands (use your tinvoice server over its API):
   login            save your server's address and an API token
   logout           forget the saved token
   clients list     list clients
@@ -15,6 +15,7 @@ const Overview = `Client commands (read your tinvoice server over its API):
   invoices get     show one invoice: lines, totals and payments
   invoices pdf     download an invoice's PDF
   payments list    list payments
+  import harvest   import past invoices from Harvest's CSV exports
 `
 
 // Examples are a few commands to start from, for `tinvoice help`.
@@ -167,12 +168,49 @@ Examples:
 `,
 }
 
+func init() {
+	topics["import harvest"] = `Usage: tinvoice import harvest [--dry-run] FILE...
+
+Imports past invoices from Harvest. In Harvest, export the invoice report
+and the line item report as CSV (same dates and filters for both), then
+give both files. The invoice report alone works too, but then each
+invoice gets a single line for its subtotal.
+
+Each invoice keeps its number, dates, PO #, subject (as its notes), lines
+and payments, and is marked as sent and as imported from Harvest:
+
+  - Clients are matched by name, or created, with a code from their
+    invoice numbers (LF from LF-1) or their initials.
+  - Projects come from the lines ("[AO] Alpha-Omega" is the project
+    Alpha-Omega, code AO), matched by name within the client or created.
+  - Harvest's report has the total paid and the last payment's date, so
+    that's one payment on that date. An invoice closed in Harvest with
+    money unpaid (e.g. transfer fees) gets a "Write-off" payment for the
+    rest, so it shows as paid.
+  - Invoices already in tinvoice, by number, are skipped: it's safe to
+    run again. Your own numbering carries on unaffected.
+  - Invoices with a discount, tax or credit note aren't imported yet;
+    they're listed so you can add them by hand.
+
+It needs a read-and-write token (Settings → API tokens). Try --dry-run
+first: it shows what would happen and changes nothing.
+
+Flags:
+  --dry-run   show what would be imported, and change nothing
+
+Examples:
+  tinvoice import harvest --dry-run harvest_invoice_report.csv harvest_invoice_line_item_report.csv
+  tinvoice import harvest harvest_invoice_report.csv harvest_invoice_line_item_report.csv
+`
+}
+
 // groups lists each command's subcommands, in order.
 var groups = map[string][]string{
 	"clients":  {"clients list"},
 	"projects": {"projects list"},
 	"invoices": {"invoices list", "invoices get", "invoices pdf"},
 	"payments": {"payments list"},
+	"import":   {"import harvest"},
 }
 
 // Help returns the help for a client command ("invoices", "invoices
