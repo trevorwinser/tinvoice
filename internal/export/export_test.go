@@ -1,8 +1,11 @@
 package export
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/csv"
+	"flag"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -29,8 +32,15 @@ func at(s string) *time.Time {
 	return &t
 }
 
+var update = flag.Bool("update", false, "rewrite the golden files")
+
 func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
+	if *update {
+		if err := os.WriteFile("testdata/"+name, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	want, err := os.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
@@ -110,4 +120,98 @@ func TestInvoicesEdges(t *testing.T) {
 		t.Errorf("partial row = %q", v)
 	}
 
+}
+
+func ptrInt(n int) *int { return &n }
+
+func TestClients(t *testing.T) {
+	created := *at("2026-01-02T04:00:00Z") // still 2026-01-01 in Toronto
+	rows := []store.Client{
+		{Name: "Harbor Cafe", Code: "HC", ContactName: "Dana", Emails: []string{"ap@harbor.example", "dana@harbor.example"},
+			BillingAddress: "1 Dock St\nHalifax", TaxID: "123 RT", DefaultPO: "PO-1", Notes: "Pays by e-transfer",
+			CreatedAt: created},
+		{Name: "Lakeside Clinic", Currency: "EUR", TermsDays: ptrInt(15), ArchivedAt: at("2026-06-30T16:00:00Z"),
+			CreatedAt: created, Notes: "=SUM(A1)"},
+	}
+	var b bytes.Buffer
+	if err := Clients(&b, rows, "CAD", 30, toronto); err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "clients.csv", b.Bytes())
+}
+
+func TestProjects(t *testing.T) {
+	created := *at("2026-02-01T15:00:00Z")
+	clients := map[int64]store.Client{1: {Name: "Harbor Cafe", Code: "HC"}, 2: {Name: "Lakeside Clinic"}}
+	rows := []store.Project{
+		{ClientID: 1, Name: "Website", Code: "WEB", DefaultPO: "PO-77", CreatedAt: created},
+		{ClientID: 1, Name: "Menu boards", CreatedAt: created, ArchivedAt: at("2026-05-01T15:00:00Z")},
+		{ClientID: 2, Name: "Clinic, phase 2", Code: "P2", CreatedAt: created},
+	}
+	var b bytes.Buffer
+	if err := Projects(&b, rows, clients, toronto); err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "projects.csv", b.Bytes())
+}
+
+func TestLines(t *testing.T) {
+	rows := []store.InvoiceRow{
+		{Invoice: store.Invoice{ID: 4, Number: "INV-2026-004", ClientName: "Lakeside Clinic", ProjectName: "Clinic, phase 2",
+			Currency: "USD", IssueDate: day_("2026-03-10"), Frozen: &invoice.Totals{}}, Status: invoice.StatusSent},
+		{Invoice: store.Invoice{ID: 5, ClientName: "Draft Co", Currency: "USD", IssueDate: day_("2026-03-11")}, Status: invoice.StatusDraft},
+		{Invoice: store.Invoice{ID: 6, Number: "INV-2026-006", ClientName: "Tokyo KK", Currency: "JPY",
+			IssueDate: day_("2026-03-12"), Frozen: &invoice.Totals{}}, Status: invoice.StatusVoid},
+	}
+	lines := map[int64][]store.Line{
+		4: {
+			{Description: "Design\nround 2", Kind: invoice.Rate, QuantityMilli: 12500, Unit: "hours", UnitPrice: 12000, TaxBP: 1300, Amount: 150000},
+			{Description: "Hosting", Kind: invoice.Fixed, QuantityMilli: 1000, UnitPrice: 2500, TaxBP: 825, Amount: 2500},
+			{Description: "-Credit", Kind: invoice.Fixed, QuantityMilli: 1000, UnitPrice: -5000, Amount: -5000},
+			{Description: "Thousand units", Kind: invoice.Rate, QuantityMilli: 1234567, UnitPrice: 1, Amount: 1235},
+		},
+		5: {{Description: "Not exported", Kind: invoice.Fixed, QuantityMilli: 1000, UnitPrice: 100, Amount: 100}},
+		6: {{Description: "Consulting", Kind: invoice.Rate, QuantityMilli: 1000, UnitPrice: 50000, Amount: 50000}},
+	}
+	var b bytes.Buffer
+	if err := Lines(&b, rows, lines); err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "invoice_lines.csv", b.Bytes())
+}
+
+func TestZip(t *testing.T) {
+	var b bytes.Buffer
+	files := map[string][]byte{"payments": []byte("p"), "clients": []byte("c"), "invoices": []byte("i"),
+		"projects": []byte("pr"), "invoice_lines": []byte("l")}
+	if err := Zip(&b, files, *at("2026-04-01T12:00:00Z")); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+		if f.Name == "projects.csv" {
+			rc, _ := f.Open()
+			got, _ := io.ReadAll(rc)
+			rc.Close()
+			if string(got) != "pr" {
+				t.Errorf("projects.csv = %q", got)
+			}
+		}
+	}
+	if strings.Join(names, " ") != "clients.csv projects.csv invoices.csv invoice_lines.csv payments.csv README.txt" {
+		t.Errorf("files %q", names)
+	}
+	for _, tb := range Tables {
+		if !IsTable(tb.Name) {
+			t.Errorf("IsTable(%q) false", tb.Name)
+		}
+	}
+	if IsTable("users") || IsTable("") {
+		t.Error("IsTable accepts other names")
+	}
 }

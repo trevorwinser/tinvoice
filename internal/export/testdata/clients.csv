@@ -1,0 +1,4 @@
+﻿name,code,contact_name,emails,billing_address,tax_id,currency,terms_days,default_po,notes,archived_date,created_date
+Harbor Cafe,HC,Dana,ap@harbor.example; dana@harbor.example,"1 Dock St
+Halifax",123 RT,CAD,30,PO-1,Pays by e-transfer,,2026-01-01
+Lakeside Clinic,,,,,,EUR,15,,'=SUM(A1),2026-06-30,2026-01-01

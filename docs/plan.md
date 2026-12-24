@@ -222,6 +222,8 @@ Built from the client's Harvest exports (issue #21): the invoice report and the 
 | 15.1 | CSVs for clients, projects, invoices (with PO # and project), invoice lines, payments — names, not IDs. | Golden-file tests. |
 | 15.2 | Available from the API, `tinvoice export <table>`, and Settings → Data. Release `v1.4.0`. | — |
 
+Also a zip of all five with a README (Settings, `GET /api/v1/export/all.zip`, `tinvoice export all`).
+
 **Not scheduled:** versioned JSON backup/migration format, short-lived token exchange, an import screen in the app.
 
 ---

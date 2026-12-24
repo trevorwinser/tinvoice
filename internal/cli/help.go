@@ -16,6 +16,7 @@ const Overview = `Client commands (use your tinvoice server over its API):
   invoices pdf     download an invoice's PDF
   payments list    list payments
   import harvest   import past invoices from Harvest's CSV exports
+  export           save a table as CSV (clients, invoices, …) or all as a zip
 `
 
 // Examples are a few commands to start from, for `tinvoice help`.
@@ -25,6 +26,7 @@ const Examples = `Examples:
   tinvoice invoices get ACME-2026-1
   tinvoice invoices pdf ACME-2026-1 -o acme.pdf
   tinvoice payments list --from 2026-01-01 --json
+  tinvoice export all --from 2026-01-01 --to 2026-12-31
 `
 
 const commonFlags = `Flags every client command takes:
@@ -201,6 +203,39 @@ Flags:
 Examples:
   tinvoice import harvest --dry-run harvest_invoice_report.csv harvest_invoice_line_item_report.csv
   tinvoice import harvest harvest_invoice_report.csv harvest_invoice_line_item_report.csv
+`
+}
+
+func init() {
+	topics["export"] = `Usage: tinvoice export TABLE [--from DATE] [--to DATE] [-o FILE]
+
+Saves one table as a CSV file, the same files as Settings → Export &
+backup: for your accountant, or to move your data to another app. The
+files open in Google Sheets or Excel; they refer to each other by name and
+invoice number, not by id. Drafts are left out.
+
+TABLE is one of:
+  clients    every client, archived ones included
+  projects   every project, with its client
+  invoices   one row per invoice: totals, paid, balance, status
+  lines      every line of those invoices (invoice_lines.csv)
+  payments   one row per payment
+  all        all five in one zip, with a README
+
+--from and --to filter invoices and lines by issue date, and payments by
+the date paid. They don't apply to clients and projects.
+
+Flags:
+  --from DATE   first date
+  --to DATE     last date
+  -o FILE       where to save it (default: the server's file name, e.g.
+                invoices-2026-01-01-to-2026-03-31.csv; - for standard
+                output)
+
+Examples:
+  tinvoice export invoices --from 2026-01-01 --to 2026-03-31
+  tinvoice export all
+  tinvoice export payments --from 2026-01-01 -o - > payments.csv
 `
 }
 

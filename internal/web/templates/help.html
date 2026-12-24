@@ -159,7 +159,8 @@
       <h2>Export and backup</h2>
       <p>Both are under <a href="/settings/data">Settings → Export &amp; backup</a>.</p>
       <ul>
-        <li><strong>invoices.csv</strong> lists invoices by issue date; <strong>payments.csv</strong> lists payments by date paid. Leave the dates empty to export everything.</li>
+        <li>There's a file for each kind of record: <strong>clients</strong>, <strong>projects</strong>, <strong>invoices</strong>, <strong>invoice lines</strong> and <strong>payments</strong>, or <strong>Download all</strong> for the five in one zip. They refer to each other by name and invoice number, so they make sense to your accountant or another app.</li>
+        <li>The dates pick invoices and their lines by issue date, and payments by date paid. Clients and projects are always exported in full. Leave the dates empty to export everything.</li>
         <li>Dates are YYYY-MM-DD and amounts plain numbers (no $ or commas), so Google Sheets and Excel can total them straight away. Drafts are never exported.</li>
         <li>The status is as of the day you export. Overdue is a badge, not a status, so an overdue invoice exports as sent or partially paid.</li>
         <li><strong>Download backup</strong> saves one zip of the database, your logo and every invoice PDF. It is safe to take while the app is running. Keep it private: it holds your clients' details and your sign-in.</li>
@@ -187,6 +188,7 @@
         <li><code>tinvoice invoices pdf ACME-2026-1</code>: saves the PDF, exactly as issued.</li>
         <li><code>tinvoice payments list --from 2026-01-01</code>: payments this year.</li>
         <li><code>tinvoice clients list</code> and <code>tinvoice projects list</code>: your clients and projects, with their codes.</li>
+        <li><code>tinvoice export invoices --from 2026-01-01</code>: saves invoices.csv, as in Settings → Export &amp; backup. <code>tinvoice export all</code> saves every table in one zip.</li>
         <li><code>tinvoice import harvest --dry-run report.csv lines.csv</code>: shows what importing Harvest's invoice report and line item report would do. Run it again without <code>--dry-run</code> to import (this needs a read and write token).</li>
       </ul>
 
@@ -211,6 +213,7 @@
           <tr><td data-label="GET"><code>/api/v1/invoices/{id}/pdf</code></td><td data-label="Returns">a finalized invoice's PDF</td></tr>
           <tr><td data-label="GET"><code>/api/v1/invoices/{id}/payments</code></td><td data-label="Returns">an invoice's payments</td></tr>
           <tr><td data-label="GET"><code>/api/v1/payments</code></td><td data-label="Returns">payments; <code>?from= &amp;to= &amp;client=</code></td></tr>
+          <tr><td data-label="GET"><code>/api/v1/export/invoices.csv</code></td><td data-label="Returns">the CSV exports: <code>clients</code>, <code>projects</code>, <code>invoices</code>, <code>invoice_lines</code>, <code>payments</code> (<code>.csv</code>), or <code>all.zip</code>; <code>?from= &amp;to=</code></td></tr>
         </tbody>
       </table>
       <p>With a read and write token, send JSON to these (header <code>Content-Type: application/json</code>):</p>

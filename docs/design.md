@@ -459,6 +459,7 @@ Under `/api/v1` on the app's own port (so a reverse proxy in front of the app co
 | `GET /api/v1/invoices/{id}`, `GET /api/v1/invoices/by-number?number=` | An invoice with lines, totals and payments. |
 | `GET /api/v1/invoices/{id}/pdf` | The PDF: the stored file for a finalized invoice, rendered for a draft. It doesn't tick the send checklist's download step. |
 | `GET /api/v1/invoices/{id}/payments`, `GET /api/v1/payments[?from=&to=&client=]` | Payments. |
+| `GET /api/v1/export/{table}.csv`, `GET /api/v1/export/all.zip` | The CSV exports (§11), `?from=&to=`. |
 | `POST /api/v1/clients` | Create a client (M14). Same rules as the client form, e.g. a code when the number format has `{CLIENT}`. `201` with the client. |
 | `POST /api/v1/projects` | Create a project under `client` (id, code or name). |
 | `POST /api/v1/invoices` | Create a draft. Left out: issue date today, due date from the client's terms, PO # from the project or client, notes from the defaults. |
@@ -475,7 +476,7 @@ Conventions: lists are `{"data": [...]}` so paging can be added later; amounts a
 
 **Token exchange later:** the table already has `kind`, `parent_id` and per-token expiry, so a short-lived `access` token can be minted from a `personal` one (e.g. `POST /api/v1/token/exchange`) and dies with it when the parent is revoked. `APITokenByHash` already refuses a token whose parent is revoked.
 
-**CLI.** Client commands are subcommands of the same binary (`tinvoice login`, `clients list`, `projects list`, `invoices list|get|pdf`, `payments list`, `import harvest`; tables, or `--json` for the API's JSON). The server is `tinvoice server`; `serve` and no arguments still start it, so the image's `CMD` is unchanged. The server URL and token come from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (on every OS; written by `tinvoice login` with mode 0600 after checking the token). An invoice reference is tried as a number first, then as an id (drafts have no number). Releases attach binaries for macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), built by `scripts/build-binaries.sh`.
+**CLI.** Client commands are subcommands of the same binary (`tinvoice login`, `clients list`, `projects list`, `invoices list|get|pdf`, `payments list`, `import harvest`, `export`; tables, or `--json` for the API's JSON). The server is `tinvoice server`; `serve` and no arguments still start it, so the image's `CMD` is unchanged. The server URL and token come from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (on every OS; written by `tinvoice login` with mode 0600 after checking the token). An invoice reference is tried as a number first, then as an id (drafts have no number). Releases attach binaries for macOS (arm64, amd64), Linux (amd64, arm64) and Windows (amd64), built by `scripts/build-binaries.sh`.
 
 ## 9. Configuration
 
@@ -524,18 +525,21 @@ The PRD's threat model (§11.3) is LAN or tunnel only, one user, never exposed d
 
 Not imported yet, and listed so they can be added by hand: invoices with a discount or tax, and document types other than standard invoices (credit notes). An invoice is checked before its client or project is created, and every invoice is sent with `expected_total`, so a mismatch is refused, not imported wrong. `--dry-run` reads the server but changes nothing.
 
-### CSV (PRD Goal 5, D3)
+### CSV (PRD Goal 5, D3; per-table since M15, issue #21)
 
-Files are UTF-8 with a BOM, so Excel opens them correctly (Google Sheets ignores the BOM). They are comma-separated with a header row. Dates are `YYYY-MM-DD`. Amounts are plain decimals with no currency symbol or thousands separator (`1234.50`), so Sheets reads them as numbers.
+Files are UTF-8 with a BOM, so Excel opens them correctly (Google Sheets ignores the BOM). They are comma-separated with a header row. Dates are `YYYY-MM-DD`. Amounts are plain decimals with no currency symbol or thousands separator (`1234.50`), so Sheets reads them as numbers. There's one file per table, for an accountant or for moving to another app; rows refer to each other by names, codes and invoice numbers, never database ids.
 
-- `invoices.csv`: number, status, client, issue_date, due_date, sent_date, currency, subtotal, discount, tax, total, paid, balance, voided_date, void_reason
+- `clients.csv`: name, code, contact_name, emails (joined with `; `), billing_address, tax_id, currency, terms_days, default_po, notes, archived_date, created_date. Archived clients are included; a client without its own currency or terms gets the defaults, so every row is complete.
+- `projects.csv`: client, client_code, name, code, default_po, archived_date, created_date; grouped by client.
+- `invoices.csv`: number, status, client, issue_date, due_date, sent_date, currency, subtotal, discount, tax, total, paid, balance, voided_date, void_reason, po_number, project
+- `invoice_lines.csv`: invoice_number, client, project, issue_date, currency, line (position, from 1), description, kind (`rate`/`fixed`), quantity (plain decimal, `12.5`), unit, unit_price, tax_rate (percent, `13`), amount
 - `payments.csv`: invoice_number, client, paid_on, amount, currency, method, note
 
-Drafts are excluded. A `from`/`to` filter applies to the issue date (invoices) or the payment date (payments).
+Drafts are excluded from invoices and lines. A `from`/`to` filter applies to the issue date (invoices, lines) or the payment date (payments); clients and projects are always complete. `all.zip` holds all five plus a README.txt describing them.
 
 ### Backup (PRD B2)
 
-**Settings → Export & backup** (`GET /settings/data`) has the two CSV downloads, each with an optional from/to date, and the backup button. `GET /export/invoices.csv` and `/export/payments.csv` answer with `attachment` files named after the range (e.g. `invoices-2026-03-01-to-2026-03-31.csv`, or the export date with no range); a bad date shows the page again with the error. Line endings are CRLF (RFC 4180). Free-text cells (client, number, method, note, void reason) that start with `= + - @`, a tab or CR get a leading apostrophe, so a spreadsheet shows them as text instead of running them as a formula.
+**Settings → Export & backup** (`GET /settings/data`) has one from/to range, a download button per table, "Download all (zip)", and the backup button. `GET /export/{table}.csv` and `/export/all.zip` answer with `attachment` files named after the range (e.g. `invoices-2026-03-01-to-2026-03-31.csv`, `invoice-lines-…`, `tinvoice-export-….zip`, or the export date with no range); a bad date shows the page again with the error. The same files are `GET /api/v1/export/{table}.csv` and `/api/v1/export/all.zip` (any token; a bad date is `400` with `fields`), and `tinvoice export TABLE [--from --to] [-o FILE]` saves them (`lines` is short for `invoice_lines`). Line endings are CRLF (RFC 4180). Free-text cells (client, number, method, note, void reason) that start with `= + - @`, a tab or CR get a leading apostrophe, so a spreadsheet shows them as text instead of running them as a formula.
 
 `GET /settings/backup` streams `tinvoice-backup-YYYY-MM-DD.zip` containing:
 - `tinvoice.db`, a consistent copy made with `VACUUM INTO` a temp file (safe while the app is running);

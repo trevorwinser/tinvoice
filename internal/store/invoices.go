@@ -606,3 +606,21 @@ func (db *DB) InvoiceIDByNumber(ctx context.Context, number string) (int64, erro
 	}
 	return id, err
 }
+
+// InvoiceLines returns the lines of the given invoices, in order, keyed by
+// invoice id. It reads in batches, so any number of ids is fine.
+func (db *DB) InvoiceLines(ctx context.Context, ids []int64) (map[int64][]Line, error) {
+	out := map[int64][]Line{}
+	for len(ids) > 0 {
+		n := min(len(ids), 500)
+		part, err := getLines(ctx, db.R, ids[:n])
+		if err != nil {
+			return nil, err
+		}
+		for id, l := range part {
+			out[id] = l
+		}
+		ids = ids[n:]
+	}
+	return out, nil
+}

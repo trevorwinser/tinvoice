@@ -392,6 +392,52 @@ func TestImportHarvest(t *testing.T) {
 	}
 }
 
+func TestExport(t *testing.T) {
+	w := newWorld(t)
+	env := map[string]string{"TINVOICE_URL": w.srv.URL, "TINVOICE_API_TOKEN": w.token}
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	// Saved under the server's name.
+	code, out, errOut := w.run(t, env, "", "export", "invoices", "--from", "2026-01-01", "--to", "2026-12-31")
+	wantOK(t, code, out, errOut)
+	has(t, errOut, "Saved invoices-2026-01-01-to-2026-12-31.csv")
+	b, err := os.ReadFile(filepath.Join(dir, "invoices-2026-01-01-to-2026-12-31.csv"))
+	if err != nil || !strings.HasPrefix(string(b), "\ufeffnumber,status,client") || !strings.Contains(string(b), "INV-2026-001,finalized,Linux Foundation,2026-03-01,2026-03-31,,USD,1000.00,0.00,130.00,1130.00,500.00,630.00,,,PO-777,Alpha-Omega") {
+		t.Errorf("invoices.csv %q %v", b, err)
+	}
+	// "lines" is short for invoice_lines; -o - prints it.
+	_, out, _ = w.run(t, env, "", "export", "lines", "-o", "-")
+	has(t, out, "invoice_number,client,project", "INV-2026-001,Linux Foundation,Alpha-Omega,2026-03-01,USD,1,\"Design\r\nsecond line\",rate,10,hrs,100.00,13,1000.00")
+	w.ok(t, env, "", "export", "all", "-o", "everything.zip")
+	if b, _ := os.ReadFile(filepath.Join(dir, "everything.zip")); !bytes.HasPrefix(b, []byte("PK")) {
+		t.Error("not a zip")
+	}
+	w.ok(t, env, "", "export", "clients")
+	if _, err := os.Stat(filepath.Join(dir, "clients-2026-12-15.csv")); err != nil {
+		t.Error(err)
+	}
+
+	for _, c := range []struct {
+		args []string
+		code int
+		msg  string
+	}{
+		{[]string{"export"}, 2, "say which table"},
+		{[]string{"export", "users"}, 2, `no table "users"`},
+		{[]string{"export", "--from", "2026-01-01"}, 2, "say which table"},
+		{[]string{"export", "payments", "--from", "soon"}, 1, "from and to must be dates"},
+		{[]string{"export", "payments", "extra"}, 2, "unexpected argument"},
+	} {
+		code, _, errOut := w.run(t, env, "", c.args...)
+		if code != c.code || !strings.Contains(errOut, c.msg) {
+			t.Errorf("%q: exit %d, %s", c.args, code, errOut)
+		}
+	}
+	_, out, _ = w.run(t, env, "", "export", "--help")
+	has(t, out, "Usage: tinvoice export TABLE", "tinvoice export all")
+}
+
 func TestNormalizeURLAndFilename(t *testing.T) {
 	for in, want := range map[string]string{
 		"nas.local:8080":          "http://nas.local:8080",
