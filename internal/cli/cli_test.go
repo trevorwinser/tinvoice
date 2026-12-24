@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -74,7 +75,7 @@ func newWorld(t *testing.T) *world {
 
 	tok, prefix, hash, err := auth.NewAPIToken()
 	must(err)
-	_, err = db.CreateAPIToken(ctx, "test laptop", prefix, hash, nil, now)
+	_, err = db.CreateAPIToken(ctx, "test laptop", store.ScopeWrite, prefix, hash, nil, now)
 	must(err)
 
 	srv := httptest.NewServer(web.New(web.Deps{Store: db, Version: "9.9.9", PDFsDir: pdfs, Now: func() time.Time { return now }}))
@@ -303,6 +304,91 @@ func TestHelp(t *testing.T) {
 	// --help after -- is an argument, not a request for help.
 	if wantsHelp([]string{"--", "--help"}) {
 		t.Error("wantsHelp counted --help after --")
+	}
+}
+
+// tinvoice import harvest, with the made-up Harvest exports (issue #21).
+func TestImportHarvest(t *testing.T) {
+	w := newWorld(t)
+	env := map[string]string{"TINVOICE_URL": w.srv.URL, "TINVOICE_API_TOKEN": w.token}
+	report, lines := filepath.Join("..", "harvest", "testdata", "invoice_report.csv"), filepath.Join("..", "harvest", "testdata", "line_item_report.csv")
+
+	// An existing client is matched by name, whatever its case.
+	req, _ := http.NewRequest("POST", w.srv.URL+"/api/v1/clients", strings.NewReader(`{"name": "northwind labs", "code": "NWL"}`))
+	req.Header.Set("Authorization", "Bearer "+w.token)
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 201 {
+		t.Fatalf("create client: %v %v", res, err)
+	}
+	count := func() int {
+		_, out, _ := w.run(t, env, "", "invoices", "list", "--json")
+		var l api.List[api.InvoiceSummary]
+		json.Unmarshal([]byte(out), &l)
+		return len(l.Data)
+	}
+	before := count()
+
+	// A dry run changes nothing, and reports what would happen.
+	code, out, errOut := w.run(t, env, "", "import", "harvest", "--dry-run", report, lines)
+	if code != 1 || !strings.Contains(errOut, "2 invoices couldn't be imported") {
+		t.Fatalf("dry run: exit %d\n%s\n%s", code, out, errOut)
+	}
+	has(t, errOut, "warning: ", `line_item_report.csv: lines for invoice "XX-9"`)
+	has(t, out, "would create client Globex Corporation (code GX)", "would create project Platform (code PL) for northwind labs",
+		"would import NW-1  2024-02-01  Northwind Labs / Platform  $12,600.00 USD  paid", "- overpaid by 200.00",
+		"would import GX-1  2024-02-05  Globex Corporation / Security Review", "recorded as a write-off payment",
+		"failed       IN-1", "discount or tax", "failed       IN-2", "credit note",
+		"Would import 5 of 7 invoices; 2 couldn't be imported.", "Would create 1 client and 2 projects.", "Nothing was changed")
+	if strings.Contains(out, "Initech") && strings.Contains(out, "create client Initech") {
+		t.Error("a client was planned for invoices that can't be imported")
+	}
+	if n := count(); n != before {
+		t.Fatalf("dry run imported: %d → %d", before, n)
+	}
+
+	// The import.
+	code, out, _ = w.run(t, env, "", "import", "harvest", report, lines)
+	if code != 1 {
+		t.Fatalf("import: exit %d\n%s", code, out)
+	}
+	has(t, out, "created      client Globex Corporation (code GX)", "imported     NW-2", "imported     GX-2",
+		"Imported 5 of 7 invoices; 2 couldn't be imported.", "Created 1 client and 2 projects.")
+	if n := count(); n != before+5 {
+		t.Fatalf("imported %d", count()-before)
+	}
+	_, out, _ = w.run(t, env, "", "invoices", "get", "NW-2", "--json")
+	var nw2 api.Invoice
+	json.Unmarshal([]byte(out), &nw2)
+	if nw2.ClientName != "northwind labs" || nw2.ProjectName != "Platform" || nw2.Imported != "harvest" || nw2.Total != "1350.00" ||
+		nw2.Status != "paid" || len(nw2.Lines) != 3 || nw2.Lines[1].Kind != "fixed" || nw2.Lines[1].Amount != "-200.00" {
+		t.Errorf("NW-2: %+v", nw2)
+	}
+	_, out, _ = w.run(t, env, "", "payments", "list", "--invoice", "GX-1")
+	has(t, out, "3480.00 USD", "20.00 USD", "Write-off")
+	_, out, _ = w.run(t, env, "", "projects", "list", "--client", "GX")
+	has(t, out, "Security Review", "SR")
+
+	// Running it again changes nothing.
+	code, out, _ = w.run(t, env, "", "import", "harvest", report, lines)
+	if code != 1 || count() != before+5 {
+		t.Fatalf("again: exit %d\n%s", code, out)
+	}
+	has(t, out, "skipped      NW-1", "already in tinvoice", "Imported 0 of 7 invoices; 5 already in tinvoice; 2 couldn't be imported.")
+	if strings.Contains(out, "create") {
+		t.Errorf("created something the second time:\n%s", out)
+	}
+
+	// A read-only token is refused before anything changes.
+	code, _, errOut = w.run(t, map[string]string{"TINVOICE_URL": w.srv.URL, "TINVOICE_API_TOKEN": "tinv_nope"}, "", "import", "harvest", report)
+	if code != 1 || !strings.Contains(errOut, "isn't valid") {
+		t.Errorf("bad token: %d %s", code, errOut)
+	}
+	code, _, errOut = w.run(t, env, "", "import", "harvest")
+	if code != 2 || !strings.Contains(errOut, "give Harvest's invoice report") {
+		t.Errorf("no files: %d %s", code, errOut)
+	}
+	code, _, errOut = w.run(t, env, "", "import", "harvest", lines)
+	if code != 1 || !strings.Contains(errOut, "give the Harvest invoice report") {
+		t.Errorf("lines only: %d %s", code, errOut)
 	}
 }
 

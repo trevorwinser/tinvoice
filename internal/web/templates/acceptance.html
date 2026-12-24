@@ -146,6 +146,11 @@
       {{template "ac" (list "API-05" "--json output can be used in scripts." "Run tinvoice invoices list --json and read it with a script or jq.")}}
       {{template "ac" (list "API-06" "The server still starts as before after the upgrade." "Upgrade the app without changing its settings; it starts and works as usual.")}}
       {{template "ac" (list "API-07" "The CLI explains every command, with examples." "Run tinvoice help, then tinvoice help invoices list and tinvoice invoices pdf --help. Each shows the options and examples; a typo gives a short message pointing to tinvoice help.")}}
+      {{template "ac" (list "API-08" "Tokens can be read-only or read and write." "Create one of each in Settings → API tokens; the list shows their access. With the read-only one, tinvoice import harvest is refused and nothing changes.")}}
+      {{template "ac" (list "API-09" "Clients, projects, drafts and payments can be created through the API, with the same checks as the app." "POST a client without a code (when invoice numbers include it): the answer names the code field. POST a valid draft: it appears under Invoices as a draft.")}}
+      {{template "ac" (list "API-10" "Harvest invoices can be imported, and a dry run shows what would happen first." "Run tinvoice import harvest --dry-run with Harvest's invoice report and line item report, then without --dry-run. The invoices appear with their Harvest numbers, dates, lines and payments, and say Imported from Harvest.")}}
+      {{template "ac" (list "API-11" "Importing again doesn't duplicate anything." "Run the same import again: every invoice is skipped as already in tinvoice.")}}
+      {{template "ac" (list "API-12" "New invoices carry on from imported numbers." "After importing LF-1 to LF-12 (with the format {CLIENT}-{SEQ}), finalize a new invoice for that client: it's LF-13.")}}
     </tbody></table></div>
   </section>
 

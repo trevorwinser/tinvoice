@@ -139,7 +139,7 @@ The container runs as UID/GID 568, has a built-in health check (`/tinvoice healt
 
 ## Command-line client and API
 
-The same `tinvoice` program is also a command-line client that reads your server over its API (read-only for now). Download it for macOS, Linux or Windows from the [latest release](https://github.com/trevorwinser/tinvoice/releases/latest), unpack it and put it on your PATH (or run it from its folder: `./tinvoice`, or `.\tinvoice.exe` in Windows PowerShell). On macOS, if Gatekeeper blocks it, run `xattr -d com.apple.quarantine tinvoice` once.
+The same `tinvoice` program is also a command-line client for your server's API. Download it for macOS, Linux or Windows from the [latest release](https://github.com/trevorwinser/tinvoice/releases/latest), unpack it and put it on your PATH (or run it from its folder: `./tinvoice`, or `.\tinvoice.exe` in Windows PowerShell). On macOS, if Gatekeeper blocks it, run `xattr -d com.apple.quarantine tinvoice` once.
 
 ```sh
 tinvoice login --url http://nas.local:8080   # then paste the API token (it isn't shown) and press Enter
@@ -151,7 +151,18 @@ tinvoice help                       # every command, with examples
 tinvoice help invoices list         # one command's options and examples (or: tinvoice invoices list --help)
 ```
 
-Create the token in the app under **Settings → API tokens**. The CLI takes the server and token from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (written by `tinvoice login`). Scripts can call the API directly at `/api/v1/` with `Authorization: Bearer <token>`, e.g. `curl -H "Authorization: Bearer $TOKEN" http://nas.local:8080/api/v1/invoices`; the in-app **Help → API and command line** lists the endpoints, and [design §8.4](docs/design.md#84-api-m13-issue-22) has the details.
+### Importing invoices from Harvest
+
+In Harvest, export the **invoice report** and the **invoice line item report** (Reports → Detailed invoice reports, as CSV), create a **read and write** token in Settings → API tokens, then:
+
+```sh
+tinvoice import harvest --dry-run harvest_invoice_report.csv harvest_invoice_line_item_report.csv   # shows what it would do
+tinvoice import harvest harvest_invoice_report.csv harvest_invoice_line_item_report.csv
+```
+
+Invoices keep their Harvest numbers, dates, lines and payments; clients and projects are matched by name or created. Invoices already in tinvoice are skipped, so it's safe to run again. Invoices with a discount, tax or a credit note are listed to add by hand. `tinvoice help import harvest` has the details.
+
+Create the token in the app under **Settings → API tokens**. The CLI takes the server and token from `--url`/`--token`, else `TINVOICE_URL`/`TINVOICE_API_TOKEN`, else `~/.config/tinvoice/config.json` (written by `tinvoice login`). Scripts can call the API directly at `/api/v1/` with `Authorization: Bearer <token>` (a read-and-write token can also create clients, projects, drafts and payments, and import invoices), e.g. `curl -H "Authorization: Bearer $TOKEN" http://nas.local:8080/api/v1/invoices`; the in-app **Help → API and command line** lists the endpoints, and [design §8.4](docs/design.md#84-api-m13m14-issue-22) has the details.
 
 In the container nothing changes: the image still runs the server (`tinvoice server`; the old `serve` still works).
 

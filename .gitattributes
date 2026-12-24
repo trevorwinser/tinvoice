@@ -8,3 +8,4 @@
 *.jpg binary
 *.pdf binary
 internal/export/testdata/*.csv -text
+internal/harvest/testdata/*.csv -text

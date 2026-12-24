@@ -1,0 +1,13 @@
+Invoice ID,Client,Project,Item Type,Item Description,Item Quantity,Item Unit Price,Item Amount,Item Discount,Item Tax,Item Tax2,Currency,Invoice Type,Issue Date
+NW-1,Northwind Labs,[PL] Platform,Service,Engineering,42.0,300.0,"12,600.0",0,0,0,USD,Standard,2024-02-01
+GX-1,Globex Corporation,Security Review,Service,Review sessions,0.83,200.0,166.0,0,0,0,USD,Standard,2024-02-05
+GX-1,Globex Corporation,Security Review,Product,"02/12/2024 - Lodging / Travel: Conference
+Hotel downtown",1.0,"3,334.0","3,334.0",0,0,0,USD,Standard,2024-02-05
+NW-2,Northwind Labs,[PL] Platform,Service,Engineering,5.0,300.0,"1,500.0",0,0,0,USD,Standard,2024-03-01
+NW-2,Northwind Labs,,Product,Overpayment from NW-1,1.0,-200.0,-200.0,0,0,0,USD,Standard,2024-03-01
+NW-2,Northwind Labs,[MOB] Mobile app,Service,Design,0.25,200.0,50.0,0,0,0,USD,Standard,2024-03-01
+GX-2,Globex Corporation,Security Review,Service,Review,4.33,200.0,866.0,0,0,0,USD,Standard,2024-04-02
+NW-3,Northwind Labs,[PL] Platform,Service,Engineering,10.0,200.0,"2,000.0",0,0,0,USD,Standard,2024-04-10
+IN-1,Initech,,Service,Work,1.0,100.0,100.0,0,10,0,USD,Standard,2024-05-01
+IN-2,Initech,,Service,Refund,1.0,-50.0,-50.0,0,0,0,USD,Credit Note,2024-05-02
+XX-9,Nobody,,Service,Orphan,1.0,1.0,1.0,0,0,0,USD,Standard,2024-05-03

@@ -173,17 +173,16 @@ func TestFinalizeRefusals(t *testing.T) {
 		t.Errorf("missing: %v", err)
 	}
 
-	// "Next number" set back to a number already used.
+	// "Next number" set back to a number already used: finalize skips it.
 	mustFinalize(t, db, dir, issued(t, db, c.ID, "2026-03-01"), tInv)
 	db.SetNextSeq(ctx, SeqKey{Client: 0, Scope: 2026}, 1)
 	id := issued(t, db, c.ID, "2026-03-02")
-	_, err := db.Finalize(ctx, id, tInv, dir, fakePDF)
-	var taken ErrNumberTaken
-	if !errors.As(err, &taken) || taken.Number != "INV-2026-001" || !strings.Contains(err.Error(), "Settings") {
-		t.Errorf("taken: %v", err)
+	inv, err := db.Finalize(ctx, id, tInv, dir, fakePDF)
+	if err != nil || inv.Number != "INV-2026-002" {
+		t.Errorf("skip used: %q, %v", inv.Number, err)
 	}
-	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 1 {
-		t.Errorf("a refused finalize moved the sequence to %d", n)
+	if n, _ := db.NextSeq(ctx, SeqKey{Client: 0, Scope: 2026}); n != 3 {
+		t.Errorf("next seq %d, want 3", n)
 	}
 }
 

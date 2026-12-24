@@ -19,7 +19,7 @@ import (
 	"github.com/trevorwinser/tinvoice/internal/store"
 )
 
-// The read-only API (issue #22) lives under /api/v1 on the app's own port.
+// The API (issue #22) lives under /api/v1 on the app's own port.
 // It takes only `Authorization: Bearer <token>`: the session cookie is
 // never looked at, so the browser's sign-in can't be used against it, and
 // no CSRF check is needed.
@@ -44,11 +44,11 @@ func (s *server) apiRoutes() http.Handler {
 	mux.HandleFunc("GET "+v+"/invoices/{id}/pdf", s.apiInvoicePDF)
 	mux.HandleFunc("GET "+v+"/invoices/{id}/payments", s.apiInvoicePayments)
 	mux.HandleFunc("GET "+v+"/payments", s.apiPayments)
+	s.apiWriteRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			// The API only reads, for now.
-			w.Header().Set("Allow", "GET, HEAD")
-			apiError(w, http.StatusMethodNotAllowed, api.CodeMethodNotAllowed, "The API is read-only: only GET requests are accepted.")
+			apiError(w, http.StatusMethodNotAllowed, api.CodeMethodNotAllowed,
+				r.Method+" isn't accepted here. Help → API lists what each endpoint takes.")
 			return
 		}
 		apiError(w, http.StatusNotFound, api.CodeNotFound, "No such API endpoint.")
@@ -280,6 +280,7 @@ func toAPISummary(inv store.Invoice, status invoice.Status, total money.Minor, o
 		Currency: inv.Currency, IssueDate: inv.IssueDate.String(), DueDate: inv.DueDate.String(),
 		Total: money.Plain(total, cur), Paid: money.Plain(inv.Paid, cur), Balance: money.Plain(total-inv.Paid, cur),
 		FinalizedAt: inv.FinalizedAt, SentAt: inv.SentAt, VoidedAt: inv.VoidedAt, VoidReason: inv.VoidReason,
+		Imported: inv.ImportedFrom,
 	}
 }
 
@@ -501,6 +502,10 @@ func (s *server) apiInvoiceByNumber(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) writeAPIInvoice(w http.ResponseWriter, r *http.Request, id int64) {
+	s.writeAPIInvoiceStatus(w, r, id, http.StatusOK)
+}
+
+func (s *server) writeAPIInvoiceStatus(w http.ResponseWriter, r *http.Request, id int64, status int) {
 	ctx := r.Context()
 	inv, err := s.Store.GetInvoice(ctx, id)
 	if err != nil {
@@ -541,7 +546,7 @@ func (s *server) writeAPIInvoice(w http.ResponseWriter, r *http.Request, id int6
 	for _, p := range pays {
 		out.Payments = append(out.Payments, toAPIPayment(p, inv.Number, inv.ClientName, inv.Currency))
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, status, out)
 }
 
 func (s *server) apiInvoicePDF(w http.ResponseWriter, r *http.Request) {

@@ -79,6 +79,7 @@ type Invoice struct {
 	SentSubject     string
 	Snapshot        *Snapshot // business and client details as issued; nil for drafts
 	PDFPath         string    // file name under the PDFs folder; "" for drafts
+	ImportedFrom    string    // the system it was imported from, e.g. "harvest"; "" if made here
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Paid            money.Minor
@@ -286,7 +287,7 @@ const invoiceSelect = `SELECT * FROM (
     i.subtotal_minor, i.discount_minor, i.tax_minor, i.total_minor,
     i.finalized_at, i.sent_at, i.voided_at, i.void_reason, i.sent_method, i.snapshot_json, i.pdf_path,
     i.pdf_downloaded_at, i.compose_opened_at, i.sent_to, i.sent_subject,
-    i.created_at, i.updated_at, paid, ` + statusSQL + ` AS status
+    i.created_at, i.updated_at, i.imported_from, paid, ` + statusSQL + ` AS status
   FROM (SELECT inv.*, (SELECT coalesce(sum(p.amount_minor), 0) FROM payments p WHERE p.invoice_id = inv.id) AS paid
         FROM invoices inv) i
   JOIN clients c ON c.id = i.client_id
@@ -304,7 +305,7 @@ func scanInvoice(row interface{ Scan(...any) error }) (Invoice, string, error) {
 		&number, &inv.Currency, &issue, &due,
 		&kind, &inv.Discount.Value, &inv.Notes, &inv.Terms, &sub, &disc, &tax, &total,
 		&fin, &sent, &void, &inv.VoidReason, &method, &snap, &pdfPath,
-		&downloaded, &composed, &sentTo, &subject, &created, &updated, &paid, &status)
+		&downloaded, &composed, &sentTo, &subject, &created, &updated, &inv.ImportedFrom, &paid, &status)
 	if err != nil {
 		return inv, "", err
 	}

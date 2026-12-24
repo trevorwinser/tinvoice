@@ -1,0 +1,9 @@
+Issue Date,Last Payment Date,ID,PO Number,Client,Subject,Invoice Amount,Paid Amount,Balance,Subtotal,Discount,Tax,Tax2,Currency,Currency Symbol,Document Type,Client Address
+2024-02-01,2024-03-01,NW-1,"",Northwind Labs,Platform work January,"12,600.0","12,800.0",-200.0,"12,600.0",0.0,0.0,0.0,United States Dollar - USD,$,Standard Invoice,""
+2024-02-05,2024-02-27,GX-1,PO-77,Globex Corporation,"","3,500.0","3,480.0",0,"3,500.0",0.0,0.0,0.0,United States Dollar - USD,$,Standard Invoice,"1 Globex Way
+Springfield"
+2024-03-01,2024-03-20,NW-2,"",Northwind Labs,February time and materials,"1,350.0","1,350.0",0.0,"1,350.0",0.0,0.0,0.0,United States Dollar - USD,$,Standard Invoice,""
+2024-04-02,"",GX-2,"",Globex Corporation,"",866.0,0.0,866.0,866.0,0.0,0.0,0.0,United States Dollar - USD,$,Standard Invoice,
+2024-04-10,2024-04-30,NW-3,"",Northwind Labs,March,"2,000.0",500.0,"1,500.0","2,000.0",0.0,0.0,0.0,United States Dollar - USD,$,Standard Invoice,""
+2024-05-01,"",IN-1,"",Initech,Taxed work,110.0,0.0,110.0,100.0,0.0,10.0,0.0,United States Dollar - USD,$,Standard Invoice,
+2024-05-02,"",IN-2,"",Initech,Refund,-50.0,0.0,-50.0,-50.0,0.0,0.0,0.0,United States Dollar - USD,$,Credit Note,

@@ -245,7 +245,6 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invo
 		}
 		return s.renderPDF(v)
 	})
-	var taken store.ErrNumberTaken
 	switch {
 	case err == nil:
 		return true
@@ -253,7 +252,7 @@ func (s *server) finalize(w http.ResponseWriter, r *http.Request, inv store.Invo
 		s.notDraft(w, r, inv.ID)
 	case errors.Is(err, store.ErrNoLines), errors.Is(err, store.ErrNegativeTotal), errors.Is(err, store.ErrNoClientCode),
 		errors.Is(err, store.ErrNoProject), errors.Is(err, store.ErrNoProjectCode),
-		errors.As(err, &taken):
+		errors.Is(err, store.ErrNoFreeNumber):
 		s.renderConfirm(w, r, http.StatusUnprocessableEntity, inv, err.Error())
 	default:
 		s.serverError(w, r, err)

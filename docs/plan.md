@@ -204,7 +204,7 @@ From the client's answers on #20 and #21.
 
 ## M14 — Write API and Harvest import → `v1.3.0`
 
-Needs a Harvest export sample (made-up data) from the client before starting.
+Built from the client's Harvest exports (issue #21): the invoice report and the invoice line item report. The tests use made-up files in the same format (`internal/harvest/testdata`). Instead of warning about numbers that could clash, finalizing now skips numbers that are already used.
 
 | # | Task | Done when |
 |---|---|---|
@@ -212,6 +212,8 @@ Needs a Harvest export sample (made-up data) from the client before starting.
 | 14.2 | Import endpoint: an invoice with its original number, dates, status (sent / paid / void), lines and payments; marked imported; doesn't consume the numbering sequence; warns when a number could clash with future ones. | Tests. |
 | 14.3 | `tinvoice import harvest <files>`: match or create clients and projects by name; skip numbers that already exist (safe to re-run); `--dry-run`. | Tests on the sample. |
 | 14.4 | Release `v1.3.0`. | — |
+
+**Not yet:** discounts, tax and credit notes from Harvest (listed for adding by hand); Harvest's individual payments (the report has only the total and the last date).
 
 ## M15 — Per-table exports for accounting → `v1.4.0`
 

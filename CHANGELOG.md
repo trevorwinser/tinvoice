@@ -6,6 +6,16 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Write API (issue #22): `POST /api/v1/clients`, `/projects`, `/invoices` (a draft) and `/invoices/{id}/payments`, with the same rules as the forms in the app. Errors name each bad field.
+- API tokens can be read-only or read-and-write, chosen when the token is made. Existing tokens stay read-only.
+- Importing past invoices (issue #21): `POST /api/v1/invoices/import` takes an issued invoice with its original number, dates, lines and payments, and `tinvoice import harvest` brings in Harvest's invoice report and line item report CSVs. It matches or creates clients and projects, records payments (and write-offs of small unpaid balances), skips invoices already imported so it's safe to run again, and has `--dry-run`. Imported invoices say so on their page.
+
+### Changed
+
+- Finalizing skips invoice numbers that are already used (for example by imported invoices) instead of refusing.
+
 ## [1.2.0] - 2026-12-18
 
 ### Added

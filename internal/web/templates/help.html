@@ -169,7 +169,7 @@
 
     <section class="card" id="api">
       <h2>API and command line</h2>
-      <p>Scripts and the <code>tinvoice</code> command-line client can read your clients, projects, invoices, PDFs and payments. They can't change anything yet.</p>
+      <p>Scripts and the <code>tinvoice</code> command-line client can read your clients, projects, invoices, PDFs and payments. With a <strong>read and write</strong> token they can also create clients, projects and draft invoices, record payments, and import invoices from another system such as Harvest.</p>
 
       <h3>Set up the command-line client</h3>
       <ol class="steps">
@@ -187,7 +187,12 @@
         <li><code>tinvoice invoices pdf ACME-2026-1</code>: saves the PDF, exactly as issued.</li>
         <li><code>tinvoice payments list --from 2026-01-01</code>: payments this year.</li>
         <li><code>tinvoice clients list</code> and <code>tinvoice projects list</code>: your clients and projects, with their codes.</li>
+        <li><code>tinvoice import harvest --dry-run report.csv lines.csv</code>: shows what importing Harvest's invoice report and line item report would do. Run it again without <code>--dry-run</code> to import (this needs a read and write token).</li>
       </ul>
+
+      <h3>Import invoices from Harvest</h3>
+      <p>In Harvest, export the <strong>invoice report</strong> and the <strong>invoice line item report</strong> as CSV, for the dates you want. Give both files to <code>tinvoice import harvest</code>. Each invoice keeps its Harvest number, dates, lines and what was paid; clients and projects are matched by name, or created. Invoices already in tinvoice are skipped, so you can run it again with a later export. Invoices with a discount, tax or a credit note are listed so you can add them by hand. Imported invoices say so at the top of their page. Their PDFs are made by tinvoice, so they can look different from the ones Harvest sent.</p>
+      <p>Your own numbering carries on from the imported invoices: if LF-12 was imported, the next invoice for that client is LF-13.</p>
       <p>Add <code>--json</code> to any of them for output a script can read. <code>tinvoice help</code> lists every command, and <code>tinvoice help invoices list</code> (or <code>tinvoice invoices list --help</code>) shows a command's options with examples.</p>
 
       <h3>Call the API directly</h3>
@@ -208,10 +213,21 @@
           <tr><td data-label="GET"><code>/api/v1/payments</code></td><td data-label="Returns">payments; <code>?from= &amp;to= &amp;client=</code></td></tr>
         </tbody>
       </table>
+      <p>With a read and write token, send JSON to these (header <code>Content-Type: application/json</code>):</p>
+      <table class="stack">
+        <thead><tr><th>POST</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td data-label="POST"><code>/api/v1/clients</code></td><td data-label="Does">creates a client: <code>{"name": "Acme", "code": "ACME", "currency": "USD", "emails": ["ap@acme.example"]}</code></td></tr>
+          <tr><td data-label="POST"><code>/api/v1/projects</code></td><td data-label="Does">creates a project: <code>{"client": "ACME", "name": "Website", "code": "WEB"}</code></td></tr>
+          <tr><td data-label="POST"><code>/api/v1/invoices</code></td><td data-label="Does">creates a draft: <code>{"client": "ACME", "lines": [{"description": "Design", "quantity": "10", "unit_price": "120"}]}</code>. Dates, PO # and notes default as on the new invoice page.</td></tr>
+          <tr><td data-label="POST"><code>/api/v1/invoices/{id}/payments</code></td><td data-label="Does">records a payment: <code>{"paid_on": "2026-03-01", "amount": "500", "method": "Wire"}</code></td></tr>
+          <tr><td data-label="POST"><code>/api/v1/invoices/import</code></td><td data-label="Does">imports an invoice already issued elsewhere, with its own <code>number</code>, <code>issue_date</code>, lines and <code>payments</code>. A number already used gets 409.</td></tr>
+        </tbody>
+      </table>
       <p>For example, with curl (type <code>curl.exe</code> in Windows PowerShell):</p>
       <pre class="mono">curl -H "Authorization: Bearer tinv_…" http://nas.local:8080/api/v1/invoices?status=unpaid</pre>
-      <p>Client and project filters take an id, a code or a name; dates are YYYY-MM-DD. Errors come back as <code>{"error": {"code": …, "message": …}}</code> with a matching HTTP status, e.g. 401 for a missing, wrong, expired or revoked token.</p>
-      <p>Anyone with a token can read all your data, so revoke tokens you no longer use. The tokens list shows when each one was last used.</p>
+      <p>Client and project filters take an id, a code or a name; dates are YYYY-MM-DD. Errors come back as <code>{"error": {"code": …, "message": …}}</code> with a matching HTTP status, e.g. 401 for a missing, wrong, expired or revoked token, 403 for a read-only token that tries to change something, and 422 with <code>"fields"</code> naming each problem.</p>
+      <p>Anyone with a token can read all your data, and a read and write token can add to it, so give scripts read-only tokens unless they need more, and revoke tokens you no longer use. The tokens list shows when each one was last used.</p>
     </section>
 
     <section class="card" id="faq">
