@@ -6,6 +6,8 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-24
+
 ### Added
 
 - Write API (issue #22): `POST /api/v1/clients`, `/projects`, `/invoices` (a draft) and `/invoices/{id}/payments`, with the same rules as the forms in the app. Errors name each bad field.
