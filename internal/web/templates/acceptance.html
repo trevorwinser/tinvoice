@@ -123,6 +123,9 @@
       {{template "ac" (list "EXP-02" "The date range filters the export, and drafts are left out." "Export one month; check only that month's finalized invoices appear.")}}
       {{template "ac" (list "EXP-03" "The backup zip contains the database, your logo and every invoice PDF." "Download a backup and open the zip.")}}
       {{template "ac" (list "EXP-04" "Restoring a backup brings everything back." "On a test install, restore the zip as the user guide describes; sign in and check invoices, PDFs and settings.")}}
+      {{template "ac" (list "EXP-05" "Every table can be exported on its own: clients, projects, invoices, invoice lines and payments." "In Settings → Export & backup, download each file. Each lists names and invoice numbers, not ids; the lines match the invoices by number.")}}
+      {{template "ac" (list "EXP-06" "Download all gives the five files in one zip, with a README." "Download all with a date range, open the zip: invoices, lines and payments are in the range, clients and projects are complete.")}}
+      {{template "ac" (list "EXP-07" "The same exports come from the API and the command line." "Run tinvoice export invoices --from 2026-01-01 and tinvoice export all; compare with the files from Settings.")}}
     </tbody></table></div>
   </section>
 

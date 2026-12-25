@@ -8,44 +8,37 @@
   <div>
     <section class="card">
       <h2>Export to CSV</h2>
-      <p>For your accountant or tax return. The files open in Google Sheets or Excel with dates as YYYY-MM-DD and amounts as plain numbers. Drafts are left out. Leave the dates empty to export everything.</p>
+      <p>For your accountant, your tax return, or moving to another app. There's one file per table. They open in Google Sheets or Excel with dates as YYYY-MM-DD and amounts as plain numbers, and refer to each other by name and invoice number. Drafts are left out.</p>
 
-      <form method="get" action="/export/invoices.csv" class="export-form" novalidate>
-        <h3>Invoices</h3>
-        <p class="hint">Filtered by issue date. Status is as of today.</p>
+      <form method="get" action="/export/all.zip" class="export-form" novalidate>
+        <p class="hint">Dates filter invoices and their lines by issue date, and payments by the date paid. Leave them empty to export everything.</p>
         <div class="inline-fields">
-          <div class="field{{if .Errors.inv_from}} has-error{{end}}">
-            <label for="inv_from">From</label>
-            <input type="text" id="inv_from" name="from" value="{{.Form.inv_from}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
-            {{template "field-error" .Errors.inv_from}}
+          <div class="field{{if .Errors.from}} has-error{{end}}">
+            <label for="from">From</label>
+            <input type="text" id="from" name="from" value="{{.Form.from}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+            {{template "field-error" .Errors.from}}
           </div>
-          <div class="field{{if .Errors.inv_to}} has-error{{end}}">
-            <label for="inv_to">To</label>
-            <input type="text" id="inv_to" name="to" value="{{.Form.inv_to}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
-            {{template "field-error" .Errors.inv_to}}
+          <div class="field{{if .Errors.to}} has-error{{end}}">
+            <label for="to">To</label>
+            <input type="text" id="to" name="to" value="{{.Form.to}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
+            {{template "field-error" .Errors.to}}
           </div>
-          <button type="submit" class="secondary">Download invoices.csv</button>
+          <button type="submit">Download all (zip)</button>
         </div>
+        <table class="stack export-files">
+          <thead><tr><th>File</th><th>Holds</th><th><span class="visually-hidden">Download</span></th></tr></thead>
+          <tbody>
+            {{range .Data.Files}}
+            <tr>
+              <td data-label="File"><strong>{{.Name}}</strong> <span class="mono muted">{{.File}}</span></td>
+              <td data-label="Holds">{{.About}}</td>
+              <td><button type="submit" class="secondary" formaction="/export/{{.File}}">Download</button></td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
       </form>
-
-      <form method="get" action="/export/payments.csv" class="export-form" novalidate>
-        <h3>Payments</h3>
-        <p class="hint">Filtered by the date paid.</p>
-        <div class="inline-fields">
-          <div class="field{{if .Errors.pay_from}} has-error{{end}}">
-            <label for="pay_from">From</label>
-            <input type="text" id="pay_from" name="from" value="{{.Form.pay_from}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
-            {{template "field-error" .Errors.pay_from}}
-          </div>
-          <div class="field{{if .Errors.pay_to}} has-error{{end}}">
-            <label for="pay_to">To</label>
-            <input type="text" id="pay_to" name="to" value="{{.Form.pay_to}}" placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10">
-            {{template "field-error" .Errors.pay_to}}
-          </div>
-          <button type="submit" class="secondary">Download payments.csv</button>
-        </div>
-      </form>
-      <p class="hint">Text that a spreadsheet would treat as a formula (starting with = + - or @) is saved with a leading apostrophe, so it shows as text.</p>
+      <p class="hint">Text that a spreadsheet would treat as a formula (starting with = + - or @) is saved with a leading apostrophe, so it shows as text. The command line has the same files: <code>tinvoice export invoices</code>.</p>
     </section>
 
     <section class="card">

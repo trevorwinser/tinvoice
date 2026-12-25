@@ -15,18 +15,22 @@ func TestExportPage(t *testing.T) {
 	_, b := signedIn(t)
 	r := b.get("/settings/data")
 	expect(t, r, 200, "")
-	contains(t, r, "Export to CSV", `action="/export/invoices.csv"`, `action="/export/payments.csv"`,
-		`href="/settings/backup"`, `href="/settings/data" aria-current="page"`)
+	contains(t, r, "Export to CSV", `action="/export/all.zip"`, `formaction="/export/invoices.csv"`,
+		`formaction="/export/payments.csv"`, `formaction="/export/invoice_lines.csv"`, `formaction="/export/clients.csv"`,
+		`formaction="/export/projects.csv"`, `href="/settings/backup"`, `href="/settings/data" aria-current="page"`)
 
 	for _, c := range []struct{ path, field, want string }{
-		{"/export/invoices.csv?from=2026-3-1", `id="inv_from"`, "Use YYYY-MM-DD"},
-		{"/export/invoices.csv?from=2026-04-01&to=2026-03-01", `id="inv_to"`, "The end date is before the start date."},
-		{"/export/payments.csv?to=nope", `id="pay_to"`, "Use YYYY-MM-DD"},
+		{"/export/invoices.csv?from=2026-3-1", `value="2026-3-1"`, "Use YYYY-MM-DD"},
+		{"/export/invoices.csv?from=2026-04-01&to=2026-03-01", `value="2026-03-01"`, "The end date is before the start date."},
+		{"/export/payments.csv?to=nope", `value="nope"`, "Use YYYY-MM-DD"},
+		{"/export/all.zip?to=nope", `value="nope"`, "Use YYYY-MM-DD"},
 	} {
 		r := b.get(c.path)
 		expect(t, r, 422, "")
 		contains(t, r, c.want, c.field)
 	}
+	expect(t, b.get("/export/secrets.csv"), 404, "")
+	expect(t, b.get("/export/invoices.zip"), 404, "")
 }
 
 // The PRD D3 example through the app: March invoices, April payments.

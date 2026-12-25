@@ -6,6 +6,14 @@ All notable changes to tinvoice are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Per-table CSV exports (issue #21): clients, projects, invoices, invoice lines and payments, each a separate file that refers to the others by name and invoice number, or all five in one zip with a README. In Settings → Export & backup, from the API (`GET /api/v1/export/{table}.csv`, `/api/v1/export/all.zip`) and with `tinvoice export TABLE`.
+
+### Changed
+
+- Settings → Export & backup has one date range for all the files, instead of one per file.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added

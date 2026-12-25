@@ -37,7 +37,7 @@ type Env struct {
 }
 
 // Commands are the CLI's top-level commands.
-var Commands = []string{"login", "logout", "clients", "projects", "invoices", "payments", "import"}
+var Commands = []string{"login", "logout", "clients", "projects", "invoices", "payments", "import", "export"}
 
 // Run runs one client command (cmd is one of Commands) and returns the
 // exit status: 0 done, 1 failed, 2 bad usage.
@@ -63,6 +63,12 @@ func Run(ctx context.Context, cmd string, args []string, e Env) int {
 		err = e.login(ctx, args)
 	case "logout":
 		err = e.logout(args)
+	case "export":
+		table := ""
+		if len(args) > 0 {
+			table, args = args[0], args[1:]
+		}
+		err = e.exportCmd(ctx, table, args)
 	default:
 		sub := ""
 		if len(args) > 0 {
@@ -438,22 +444,7 @@ func (e *Env) invoicesPDF(ctx context.Context, args []string) error {
 	if name == "" {
 		name = filenameFrom(resp.Header.Get("Content-Disposition"), fmt.Sprintf("invoice-%d.pdf", id))
 	}
-	tmp := name + ".part"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return fmt.Errorf("download: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, name); err != nil {
-		os.Remove(tmp)
+	if err := saveFile(name, resp.Body); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.Stderr, "Saved %s\n", name)

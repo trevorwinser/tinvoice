@@ -12,7 +12,7 @@ A small, self-hosted invoicing app for one freelancer. Single Go binary + SQLite
 - **Sending through your own Gmail:** a three-step checklist downloads the PDF, opens a Gmail draft with the recipients, subject and message filled in from your templates, and records when it was sent. tinvoice never holds your Google credentials.
 - **Payments**, including partial payments and overpayment warnings. Status (sent, partially paid, paid, overdue, void) is always worked out from the data.
 - **Dashboard** of what's outstanding, overdue and paid; filterable invoice list.
-- **CSV export** for your accountant and a **backup zip** of everything.
+- **CSV export** of every table (clients, projects, invoices, lines, payments), for your accountant or another app, and a **backup zip** of everything.
 - Works on a phone. One user, one container, one SQLite file; no external services.
 
 | Invoice | Editing a draft | On a phone |
@@ -147,6 +147,7 @@ tinvoice invoices list --status unpaid
 tinvoice invoices get ACME-2026-1
 tinvoice invoices pdf ACME-2026-1   # saves ACME-2026-1.pdf
 tinvoice payments list --from 2026-01-01 --json
+tinvoice export all --from 2026-01-01   # every table as CSV, in one zip
 tinvoice help                       # every command, with examples
 tinvoice help invoices list         # one command's options and examples (or: tinvoice invoices list --help)
 ```

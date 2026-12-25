@@ -1,0 +1,7 @@
+﻿invoice_number,client,project,issue_date,currency,line,description,kind,quantity,unit,unit_price,tax_rate,amount
+INV-2026-004,Lakeside Clinic,"Clinic, phase 2",2026-03-10,USD,1,"Design
+round 2",rate,12.5,hours,120.00,13,1500.00
+INV-2026-004,Lakeside Clinic,"Clinic, phase 2",2026-03-10,USD,2,Hosting,fixed,1,,25.00,8.25,25.00
+INV-2026-004,Lakeside Clinic,"Clinic, phase 2",2026-03-10,USD,3,'-Credit,fixed,1,,-50.00,0,-50.00
+INV-2026-004,Lakeside Clinic,"Clinic, phase 2",2026-03-10,USD,4,Thousand units,rate,1234.567,,0.01,0,12.35
+INV-2026-006,Tokyo KK,,2026-03-12,JPY,1,Consulting,rate,1,,50000,0,50000

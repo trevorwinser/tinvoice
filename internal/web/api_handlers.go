@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/trevorwinser/tinvoice/internal/api"
 	"github.com/trevorwinser/tinvoice/internal/auth"
 	"github.com/trevorwinser/tinvoice/internal/date"
+	"github.com/trevorwinser/tinvoice/internal/export"
 	"github.com/trevorwinser/tinvoice/internal/invoice"
 	"github.com/trevorwinser/tinvoice/internal/money"
 	"github.com/trevorwinser/tinvoice/internal/store"
@@ -44,6 +46,7 @@ func (s *server) apiRoutes() http.Handler {
 	mux.HandleFunc("GET "+v+"/invoices/{id}/pdf", s.apiInvoicePDF)
 	mux.HandleFunc("GET "+v+"/invoices/{id}/payments", s.apiInvoicePayments)
 	mux.HandleFunc("GET "+v+"/payments", s.apiPayments)
+	mux.HandleFunc("GET "+v+"/export/{file}", s.apiExport)
 	s.apiWriteRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -626,4 +629,31 @@ func (s *server) apiPayments(w http.ResponseWriter, r *http.Request) {
 		out.Data = append(out.Data, toAPIPayment(p.Payment, p.Number, p.Client, p.Currency))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiExport serves the CSV exports, as Settings → Export & backup does:
+// /api/v1/export/{table}.csv or /api/v1/export/all.zip, with ?from=&to=.
+func (s *server) apiExport(w http.ResponseWriter, r *http.Request) {
+	file := r.PathValue("file")
+	if !exportable(file) {
+		names := make([]string, 0, len(export.Tables)+1)
+		for _, t := range export.Tables {
+			names = append(names, t.Name+".csv")
+		}
+		apiError(w, http.StatusNotFound, api.CodeNotFound, "No such export. There are "+strings.Join(append(names, "all.zip"), ", ")+".")
+		return
+	}
+	from, to, errs := parseRange(strings.TrimSpace(r.URL.Query().Get("from")), strings.TrimSpace(r.URL.Query().Get("to")))
+	if len(errs) > 0 {
+		writeJSON(w, http.StatusBadRequest, api.Error{Error: api.ErrorBody{Code: api.CodeBadRequest,
+			Message: "from and to must be dates like 2026-01-31, with to on or after from.", Fields: errs}})
+		return
+	}
+	var b bytes.Buffer
+	ctype, name, err := s.exportFile(r.Context(), &b, file, from, to)
+	if err != nil {
+		s.apiServerError(w, r, err)
+		return
+	}
+	sendFile(w, ctype, name, b.Bytes())
 }
